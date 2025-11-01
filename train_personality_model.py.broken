@@ -1,0 +1,830 @@
+# train_personality_model.py
+
+import pickle
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import os
+import glob
+from pathlib import Path
+import librosa
+from moviepy import VideoFileClip
+from tqdm import tqdm
+import warnings
+warnings.filterwarnings('ignore')
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, r2_score
+
+# --- 1. SETTINGS (REQUIRED CHANGES) ---
+
+# !!! CHANGE THIS !!!
+# Set the directories containing your data
+BASE_DIR = '../First impressions v2'
+TRAIN_DIR = os.path.join(BASE_DIR, 'train')
+TEST_DIR = os.path.join(BASE_DIR, 'test')
+VAL_DIR = os.path.join(BASE_DIR, 'val')
+
+# Names of annotation and transcription files
+TRAIN_ANNOTATION_FILE = 'annotation_training.pkl'
+TRAIN_TRANSCRIPTION_FILE = 'transcription_training.pkl'
+TEST_ANNOTATION_FILE = 'annotation_test.pkl'
+TEST_TRANSCRIPTION_FILE = 'transcription_test.pkl'
+VAL_ANNOTATION_FILE = 'annotation_validation.pkl'
+VAL_TRANSCRIPTION_FILE = 'transcription_validation.pkl'
+
+# !!! CHANGE THIS !!!
+# Set the EXACT names of the 5 target columns (Y)
+# as they appear in your .pkl files
+TARGET_COLUMNS = [
+ 'O',
+ 'C',
+ 'E',
+ 'A',
+ 'N'
+]
+
+# Audio processing settings
+SAMPLE_RATE = 16000 # Hz
+N_MFCC = 40 # Number of MFCCs to extract
+N_FFT = 2048
+HOP_LENGTH = 512
+MAX_AUDIO_LENGTH = 30 # seconds - trim longer videos
+
+# ---------------------------------------------------
+
+
+def extract_audio_from_video(video_path, temp_audio_path='temp_audio.wav'):
+ """Extracts audio from a video file."""
+ try:
+ video = VideoFileClip(video_path)
+ audio = video.audio
+
+ if audio is None:
+ print(f" Video has no audio: {video_path}")
+ return None
+
+ audio.write_audiofile(temp_audio_path, fps=SAMPLE_RATE, verbose=False, logger=None)
+ video.close()
+ audio.close()
+
+ return temp_audio_path
+ except Exception as e:
+ print(f"ERROR extracting audio from {video_path}: {e}")
+ return None
+
+
+def extract_audio_features(audio_path):
+ """
+ Extracts audio features from an audio file.
+ Uses MFCCs and other statistical features.
+ """
+ try:
+ # Load audio
+ y, sr = librosa.load(audio_path, sr=SAMPLE_RATE, duration=MAX_AUDIO_LENGTH)
+
+ # If audio is too short, skip
+ if len(y) < SAMPLE_RATE:
+ return None
+
+ # 1. MFCCs (Mel-Frequency Cepstral Coefficients)
+ mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=N_MFCC, n_fft=N_FFT, hop_length=HOP_LENGTH)
+ mfccs_mean = np.mean(mfccs, axis=1)
+ mfccs_std = np.std(mfccs, axis=1)
+
+ # 2. Spectral Centroid
+ spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH)
+ spectral_centroid_mean = np.mean(spectral_centroid)
+ spectral_centroid_std = np.std(spectral_centroid)
+
+ # 3. Spectral Rolloff
+ spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH)
+ spectral_rolloff_mean = np.mean(spectral_rolloff)
+ spectral_rolloff_std = np.std(spectral_rolloff)
+
+ # 4. Zero Crossing Rate
+ zcr = librosa.feature.zero_crossing_rate(y, frame_length=N_FFT, hop_length=HOP_LENGTH)
+ zcr_mean = np.mean(zcr)
+ zcr_std = np.std(zcr)
+
+ # 5. Chroma Features
+ chroma = librosa.feature.chroma_stft(y=y, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH)
+ chroma_mean = np.mean(chroma, axis=1)
+ chroma_std = np.std(chroma, axis=1)
+
+ # 6. RMS Energy
+ rms = librosa.feature.rms(y=y, frame_length=N_FFT, hop_length=HOP_LENGTH)
+ rms_mean = np.mean(rms)
+ rms_std = np.std(rms)
+
+ # Combine all features
+ features = np.concatenate([
+ mfccs_mean, # 40 features
+ mfccs_std, # 40 features
+ [spectral_centroid_mean, spectral_centroid_std], # 2 features
+ [spectral_rolloff_mean, spectral_rolloff_std], # 2 features
+ [zcr_mean, zcr_std], # 2 features
+ chroma_mean, # 12 features
+ chroma_std, # 12 features
+ [rms_mean, rms_std] # 2 features
+ ])
+
+ return features
+
+ except Exception as e:
+ print(f"ERROR extracting features: {e}")
+ return None
+
+
+def process_video_to_features(video_path):
+ """
+ Processes a video file and returns audio features.
+ """
+ # Extract audio from video
+ temp_audio = extract_audio_from_video(video_path)
+
+ if temp_audio is None:
+ return None
+
+ # Extract features from audio
+ features = extract_audio_features(temp_audio)
+
+ # Delete temporary audio file
+ if os.path.exists(temp_audio):
+ os.remove(temp_audio)
+
+ return features
+
+
+def get_video_id_from_path(video_path):
+ """Extracts the video ID from the path (e.g., 'abc123.mp4' -> 'abc123')."""
+ filename = os.path.basename(video_path)
+ video_id = os.path.splitext(filename)[0]
+ return video_id
+
+
+def load_annotation_file(filepath):
+ """Loads an annotation .pkl file."""
+ try:
+ print(f"Loading annotation from {filepath}...")
+
+ # Try different encodings for compatibility with Python 2 pickle files
+ try:
+ with open(filepath, 'rb') as f:
+ data = pickle.load(f)
+ except (UnicodeDecodeError, ValueError):
+ # Try with latin1 encoding (for Python 2 pickles)
+ with open(filepath, 'rb') as f:
+ data = pickle.load(f, encoding='latin1')
+
+ print(f" Loaded successfully: {filepath}")
+ print(f" Data type: {type(data)}")
+
+ if isinstance(data, dict):
+ print(f" Number of entries: {len(data)}")
+ elif hasattr(data, 'shape'):
+ print(f" Shape: {data.shape}")
+
+ return data
+ except FileNotFoundError:
+ print(f" ERROR: File not found {filepath}")
+ print(f" Check that the path is correct")
+ return None
+ except Exception as e:
+ print(f" ERROR loading {filepath}")
+ print(f" Details: {e}")
+ print(f" Error type: {type(e).__name__}")
+ return None
+
+
+def load_transcription_file(filepath):
+ """Loads a transcription .pkl file."""
+ try:
+ print(f"Loading transcription from {filepath}...")
+
+ # Try different encodings for compatibility
+ try:
+ with open(filepath, 'rb') as f:
+ data = pickle.load(f)
+ except (UnicodeDecodeError, ValueError):
+ with open(filepath, 'rb') as f:
+ data = pickle.load(f, encoding='latin1')
+
+ print(f" Loaded successfully: {filepath}")
+ return data
+ except FileNotFoundError:
+ print(f" WARNING: File not found {filepath}")
+ return None
+ except Exception as e:
+ print(f" WARNING loading {filepath}: {e}")
+ return None
+
+
+def find_video_directories(base_dir):
+ """Finds all directories containing video files."""
+ video_dirs = []
+
+ # Search for subdirectories (train-1, train-2, etc.)
+ for subdir in os.listdir(base_dir):
+ subdir_path = os.path.join(base_dir, subdir)
+ if os.path.isdir(subdir_path):
+ # Check if there are video directories inside
+ for inner_dir in os.listdir(subdir_path):
+ inner_path = os.path.join(subdir_path, inner_dir)
+ if os.path.isdir(inner_path) and not inner_dir.endswith('.zip'):
+ # Check if it contains .mp4 files
+ mp4_files = glob.glob(os.path.join(inner_path, '*.mp4'))
+ if mp4_files:
+ video_dirs.append(inner_path)
+ print(f" Found video directory: {inner_path} ({len(mp4_files)} videos)")
+
+ return video_dirs
+
+
+def load_all_training_data():
+ """Loads all training data from the various directories."""
+ print("\n=== LOADING TRAINING DATA ===")
+
+ # Load annotations
+ train_annotation_path = os.path.join(TRAIN_DIR, TRAIN_ANNOTATION_FILE)
+ train_annotations = load_annotation_file(train_annotation_path)
+
+ # Load transcriptions
+ train_transcription_path = os.path.join(TRAIN_DIR, TRAIN_TRANSCRIPTION_FILE)
+ train_transcriptions = load_transcription_file(train_transcription_path)
+
+ # Find all video directories
+ print("\nSearching for video directories in train...")
+ video_dirs = find_video_directories(TRAIN_DIR)
+ print(f"Found {len(video_dirs)} video directories")
+
+ return train_annotations, train_transcriptions, video_dirs
+
+
+def load_all_test_data():
+ """Loads all test data from the various directories."""
+ print("\n=== LOADING TEST DATA ===")
+
+ # Load annotations
+ test_annotation_path = os.path.join(TEST_DIR, TEST_ANNOTATION_FILE)
+ test_annotations = load_annotation_file(test_annotation_path)
+
+ # Load transcriptions
+ test_transcription_path = os.path.join(TEST_DIR, TEST_TRANSCRIPTION_FILE)
+ test_transcriptions = load_transcription_file(test_transcription_path)
+
+ # Find all video directories
+ print("\nSearching for video directories in test...")
+ video_dirs = find_video_directories(TEST_DIR)
+ print(f"Found {len(video_dirs)} video directories")
+
+ return test_annotations, test_transcriptions, video_dirs
+
+
+def load_all_validation_data():
+ """Loads all validation data from the various directories."""
+ print("\n=== LOADING VALIDATION DATA ===")
+
+ # Load annotations
+ val_annotation_path = os.path.join(VAL_DIR, VAL_ANNOTATION_FILE)
+ val_annotations = load_annotation_file(val_annotation_path)
+
+ # Load transcriptions
+ val_transcription_path = os.path.join(VAL_DIR, VAL_TRANSCRIPTION_FILE)
+ val_transcriptions = load_transcription_file(val_transcription_path)
+
+ # Find all video directories
+ print("\nSearching for video directories in validation...")
+ video_dirs = find_video_directories(VAL_DIR)
+ print(f"Found {len(video_dirs)} video directories")
+
+ return val_annotations, val_transcriptions, video_dirs
+
+
+def convert_to_dataframe(annotations, transcriptions):
+ """Converts annotations and transcriptions to DataFrame."""
+ print("\n=== CONVERTING TO DATAFRAME ===")
+
+ # Check if annotations are already DataFrame
+ if isinstance(annotations, pd.DataFrame):
+ print("Annotations are already DataFrame")
+ return annotations
+
+ # If it's a dictionary, try to convert it
+ if isinstance(annotations, dict):
+ print(f"Annotations are dictionary with {len(annotations)} entries")
+ print(f"Sample keys: {list(annotations.keys())[:5]}")
+
+ # Create DataFrame from dictionary
+ df = pd.DataFrame.from_dict(annotations, orient='index')
+ print(f"Created DataFrame with shape: {df.shape}")
+ return df
+
+ # If it's numpy array or other type
+ print(f"Annotations are of type: {type(annotations)}")
+ try:
+ df = pd.DataFrame(annotations)
+ print(f"Created DataFrame with shape: {df.shape}")
+ return df
+ except Exception as e:
+ print(f"ERROR: Cannot convert to DataFrame: {e}")
+ return None
+
+
+def process_videos_and_create_dataset(video_dirs, annotations_df, split_name='train', max_samples=None):
+ """
+ Processes all videos from directories and creates dataset.
+
+ Args:
+ video_dirs: List of paths to video directories
+ annotations_df: DataFrame with annotations (indexed by video ID)
+ split_name: Name of the split ('train', 'test', 'val')
+ max_samples: Maximum number of samples (for debugging)
+
+ Returns:
+ X: numpy array with features
+ Y: numpy array with targets (personality traits)
+ video_ids: List of IDs of processed videos
+ """
+ print(f"\n=== PROCESSING VIDEOS ({split_name.upper()}) ===")
+
+ features_list = []
+ targets_list = []
+ video_ids_list = []
+ skipped_count = 0
+
+ # Collect all video paths
+ all_video_paths = []
+ for video_dir in video_dirs:
+ video_files = glob.glob(os.path.join(video_dir, '*.mp4'))
+ all_video_paths.extend(video_files)
+
+ print(f"Found {len(all_video_paths)} video files")
+
+ # Limit for debugging (if needed)
+ if max_samples is not None and len(all_video_paths) > max_samples:
+ print(f" Limiting to {max_samples} samples for debugging")
+ all_video_paths = all_video_paths[:max_samples]
+
+ # Process each video with progress bar
+ print(f"Extracting audio features from videos...")
+ for video_path in tqdm(all_video_paths, desc=f"Processing {split_name}"):
+ # Extract video ID
+ video_id = get_video_id_from_path(video_path)
+
+ # Check if annotation exists for this video
+ if video_id not in annotations_df.index:
+ skipped_count += 1
+ continue
+
+ # Extract features from video
+ features = process_video_to_features(video_path)
+
+ if features is None:
+ skipped_count += 1
+ continue
+
+ # Extract targets (personality traits)
+ targets = annotations_df.loc[video_id][TARGET_COLUMNS].values
+
+ # Check for NaN values in targets
+ if np.any(np.isnan(targets)):
+ skipped_count += 1
+ continue
+
+ features_list.append(features)
+ targets_list.append(targets)
+ video_ids_list.append(video_id)
+
+ print(f"\n Processed {len(features_list)} videos successfully")
+ print(f" Skipped {skipped_count} videos")
+
+ if len(features_list) == 0:
+ print("ERROR: No videos were processed!")
+ return None, None, None
+
+ # Convert to numpy arrays
+ X = np.array(features_list)
+ Y = np.array(targets_list)
+
+ print(f"\nFinal dimensions:")
+ print(f" X shape: {X.shape} (samples, features)")
+ print(f" Y shape: {Y.shape} (samples, traits)")
+
+ return X, Y, video_ids_list
+
+
+def separate_features_targets(data, target_cols):
+ """Separates X (features) from Y (targets)."""
+ try:
+ Y = data[target_cols]
+ X = data.drop(columns=target_cols)
+ return X, Y
+ except KeyError as e:
+ print(f"ΣΦΑΛΜΑ: The column {e} (likely from TARGET_COLUMNS) was not found in DataFrame.")
+ print("Check that names in TARGET_COLUMNS are 100% correct.")
+ return None, None
+
+
+def scale_features(X_train, X_test):
+ """Applies StandardScaler (fit on train, transform on train/test)."""
+ print("Applying StandardScaler...")
+ scaler = StandardScaler()
+
+ # Fit ONLY on train set
+ X_train_scaled = scaler.fit_transform(X_train)
+
+ # Transform on BOTH sets
+ X_test_scaled = scaler.transform(X_test)
+
+ print("Scaling completed.")
+ return X_train_scaled, X_test_scaled, scaler
+
+
+def train_model(X_train, Y_train):
+ """
+ Trains RandomForestRegressor for personality prediction from audio features.
+ """
+ print("\n=== TRAINING RANDOM FOREST MODEL ===")
+ print("Starting RandomForestRegressor training...")
+
+ # RandomForestRegressor with improved parameters
+ model = RandomForestRegressor(
+ n_estimators=200, # Number of trees
+ max_depth=20, # Maximum tree depth
+ min_samples_split=5, # Min samples for split
+ min_samples_leaf=2, # Min samples in leaf
+ random_state=42, # For reproducibility
+ n_jobs=-1, # Use all cores
+ verbose=1 # Show progress
+ )
+
+ print(f"Training with {X_train.shape[0]} samples and {X_train.shape[1]} features...")
+ model.fit(X_train, Y_train)
+
+ print(" Training completed.")
+ return model
+
+
+def evaluate_model(model, X_test, Y_test, target_cols):
+ """Evaluates the model on test set and prints MAE and R²."""
+ print("\n=== MODEL EVALUATION (on Test Set) ===")
+
+ # Make predictions
+ print("Computing predictions...")
+ Y_pred = model.predict(X_test)
+
+ # 1. Συνολικό MAE
+ total_mae = mean_absolute_error(Y_test, Y_pred)
+ print(f"\nTotal Mean Absolute Error (MAE): {total_mae:.4f}")
+ print(f"(On average, prediction is off by {total_mae:.4f} units)")
+
+ # 2. Total R² Score
+ total_r2 = r2_score(Y_test, Y_pred)
+ print(f"Total R² Score: {total_r2:.4f}")
+ print(f"(The model explains {total_r2*100:.2f}% of variance)")
+
+ # 3. MAE και R² ανά χαρακτηριστικό προσωπικότητας
+ print("\n--- Metrics per Trait ---")
+ print(f"{'Trait':<15} {'MAE':<10} {'R²':<10}")
+ print("-" * 35)
+
+ # If Y_test is DataFrame
+ if isinstance(Y_test, pd.DataFrame):
+ for i, trait in enumerate(target_cols):
+ mae_trait = mean_absolute_error(Y_test[trait], Y_pred[:, i])
+ r2_trait = r2_score(Y_test[trait], Y_pred[:, i])
+ print(f"{trait:<15} {mae_trait:<10.4f} {r2_trait:<10.4f}")
+ else:
+ # If Y_test is numpy array
+ for i, trait in enumerate(target_cols):
+ mae_trait = mean_absolute_error(Y_test[:, i], Y_pred[:, i])
+ r2_trait = r2_score(Y_test[:, i], Y_pred[:, i])
+ print(f"{trait:<15} {mae_trait:<10.4f} {r2_trait:<10.4f}")
+
+ # 4. Create scatter plots for predictions vs actual
+ create_prediction_plots(Y_test, Y_pred, target_cols)
+
+ return Y_pred
+
+
+def create_prediction_plots(Y_test, Y_pred, target_cols):
+ """Creates scatter plots of predictions vs actual values."""
+ print("\n=== CREATING VISUALIZATIONS ===")
+
+ # Create subplot for each trait
+ fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+ fig.suptitle('Predictions vs Actual Values (Random Forest)', fontsize=16, fontweight='bold')
+
+ axes = axes.flatten()
+
+ for i, trait in enumerate(target_cols):
+ ax = axes[i]
+
+ # Extract values for this trait
+ if isinstance(Y_test, pd.DataFrame):
+ y_true = Y_test[trait].values
+ else:
+ y_true = Y_test[:, i]
+ y_pred = Y_pred[:, i]
+
+ # Scatter plot
+ ax.scatter(y_true, y_pred, alpha=0.5, edgecolors='k', linewidth=0.5)
+
+ # Perfect prediction line (diagonal)
+ min_val = min(y_true.min(), y_pred.min())
+ max_val = max(y_true.max(), y_pred.max())
+ ax.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2, label='Perfect Prediction')
+
+ # Computing metrics
+ mae = mean_absolute_error(y_true, y_pred)
+ r2 = r2_score(y_true, y_pred)
+
+ # Title and labels
+ ax.set_title(f'{trait}\nMAE: {mae:.3f}, R²: {r2:.3f}', fontweight='bold')
+ ax.set_xlabel('Actual Values')
+ ax.set_ylabel('Predictions')
+ ax.legend()
+ ax.grid(True, alpha=0.3)
+
+ # Hide the sixth subplot (we have 5 traits)
+ axes[5].axis('off')
+
+ plt.tight_layout()
+
+ # Saving
+ plot_filename = 'prediction_plots.png'
+ plt.savefig(plot_filename, dpi=150)
+ print(f" Plot saved as '{plot_filename}'")
+ plt.close()
+
+
+def analyze_feature_importance(model):
+ """Analyzes and visualizes audio feature importance."""
+ print("\n=== FEATURE IMPORTANCE ANALYSIS ===")
+
+ # Extract feature importances
+ importances = model.feature_importances_
+
+ # Feature names (descriptive)
+ feature_names = []
+
+ # MFCCs mean
+ for i in range(40):
+ feature_names.append(f'MFCC_{i+1}_mean')
+
+ # MFCCs std
+ for i in range(40):
+ feature_names.append(f'MFCC_{i+1}_std')
+
+ # Spectral features
+ feature_names.extend([
+ 'Spectral_Centroid_mean', 'Spectral_Centroid_std',
+ 'Spectral_Rolloff_mean', 'Spectral_Rolloff_std',
+ 'ZCR_mean', 'ZCR_std'
+ ])
+
+ # Chroma features
+ for i in range(12):
+ feature_names.append(f'Chroma_{i+1}_mean')
+ for i in range(12):
+ feature_names.append(f'Chroma_{i+1}_std')
+
+ # RMS
+ feature_names.extend(['RMS_mean', 'RMS_std'])
+
+ # Creating DataFrame
+ importance_df = pd.DataFrame({
+ 'Feature': feature_names,
+ 'Importance': importances
+ }).sort_values(by='Importance', ascending=False)
+
+ print("\nTop 20 most important audio features:")
+ print(importance_df.head(20).to_string(index=False))
+
+ # Visualization
+ print("\nCreating feature importance plot...")
+ plt.figure(figsize=(10, 8))
+
+ # Top 20 features
+ top_features = importance_df.head(20)
+
+ plt.barh(range(len(top_features)), top_features['Importance'])
+ plt.yticks(range(len(top_features)), top_features['Feature'])
+ plt.xlabel('Importance Score')
+ plt.ylabel('Audio Feature')
+ plt.title('Top 20 Most Important Audio Features\n(Random Forest)', fontweight='bold')
+ plt.gca().invert_yaxis() # Higher means more important
+ plt.tight_layout()
+
+ # Saving
+ plot_filename = 'feature_importance.png'
+ plt.savefig(plot_filename, dpi=150)
+ print(f" Plot saved as '{plot_filename}'")
+ plt.close()
+
+ return importance_df
+
+
+def main():
+ """Main execution flow of the script."""
+
+ print("=" * 70)
+ print("PERSONALITY MODEL TRAINING FROM SPEECH SIGNALS")
+ print("Method: Random Forest Regression")
+ print("=" * 70)
+
+ # Step 1: Loading annotations
+ print("\n### STEP 1: LOADING ANNOTATIONS ###")
+ print("\n WHAT ARE TRAIN/VALIDATION/TEST SETS?")
+ print("-" * 70)
+ print(" TRAIN: Data for training the model (learning)")
+ print(" VALIDATION: Data for tuning hyperparameters & early stopping")
+ print(" TEST: Data for final evaluation (ONLY at the end!)")
+ print("-" * 70)
+
+ train_annotations, train_transcriptions, train_video_dirs = load_all_training_data()
+ val_annotations, val_transcriptions, val_video_dirs = load_all_validation_data()
+ test_annotations, test_transcriptions, test_video_dirs = load_all_test_data()
+
+ # Check if annotations were loaded
+ if train_annotations is None:
+ print("\n ERROR: Could not load training annotations.")
+ print("Check that the path is correct and libraries are installed.")
+ return
+
+ if val_annotations is None:
+ print("\n WARNING: Validation annotations not loaded.")
+ print("Will use test set for validation (NOT IDEAL!)")
+ use_validation = False
+ else:
+ use_validation = True
+
+ if test_annotations is None and not use_validation:
+ print("\n ERROR: Neither test nor validation annotations loaded.")
+ return
+
+ # Converting to DataFrame
+ train_annotations_df = convert_to_dataframe(train_annotations, train_transcriptions)
+
+ if use_validation:
+ val_annotations_df = convert_to_dataframe(val_annotations, val_transcriptions)
+ eval_annotations_df = val_annotations_df
+ eval_video_dirs = val_video_dirs
+ eval_name = "validation"
+ else:
+ eval_annotations_df = convert_to_dataframe(test_annotations, test_transcriptions)
+ eval_video_dirs = test_video_dirs
+ eval_name = "test"
+
+ if train_annotations_df is None or eval_annotations_df is None:
+ print("\n ERROR: Could not convert to DataFrame.")
+ return
+
+ print(f"\n Loaded {len(train_annotations_df)} training annotations")
+ print(f" Loaded {len(eval_annotations_df)} {eval_name} annotations")
+ print(f" Available columns: {list(train_annotations_df.columns)}")
+
+ # Checking target columns
+ missing_targets = [col for col in TARGET_COLUMNS if col not in train_annotations_df.columns]
+ if missing_targets:
+ print(f"\n WARNING: Columns not found: {missing_targets}")
+ target_cols = [col for col in TARGET_COLUMNS if col in train_annotations_df.columns]
+ if not target_cols:
+ print("ERROR: No target column found!")
+ return
+ print(f"Using available columns: {target_cols}")
+ else:
+ target_cols = TARGET_COLUMNS
+
+ # Step 2: Processing videos and extracting audio features
+ print("\n### STEP 2: EXTRACTING AUDIO FEATURES FROM VIDEOS ###")
+
+ # NOTE: For quick test, you can set max_samples=100
+ # For full training, set max_samples=None
+ MAX_SAMPLES_TRAIN = None # Change to 100-200 for quick test
+ MAX_SAMPLES_TEST = None # Change to 50-100 for quick test
+
+ if MAX_SAMPLES_TRAIN is not None:
+ print(f"\n DEBUGGING MODE: Will process only {MAX_SAMPLES_TRAIN} training samples")
+
+ X_train, Y_train, train_ids = process_videos_and_create_dataset(
+ train_video_dirs,
+ train_annotations_df,
+ split_name='train',
+ max_samples=MAX_SAMPLES_TRAIN
+ )
+
+ if X_train is None:
+ print("\n ERROR: Failed to process training videos.")
+ return
+
+ X_eval, Y_eval, eval_ids = process_videos_and_create_dataset(
+ eval_video_dirs,
+ eval_annotations_df,
+ split_name=eval_name,
+ max_samples=MAX_SAMPLES_TEST
+ )
+
+ if X_eval is None:
+ print(f"\n ERROR: Failed to process {eval_name} videos.")
+ return
+
+ # Step 3: Feature Scaling
+ print("\n### STEP 3: FEATURE NORMALIZATION ###")
+ X_train_scaled, X_eval_scaled, scaler = scale_features(X_train, X_eval)
+
+ print(f" Features normalized (StandardScaler)")
+ print(f" Training set: {X_train_scaled.shape}")
+ print(f" {eval_name.capitalize()} set: {X_eval_scaled.shape}")
+
+ # Step 4: Training Random Forest
+ print("\n### STEP 4: TRAINING RANDOM FOREST MODEL ###")
+ model = train_model(X_train_scaled, Y_train)
+
+ # Step 5: Evaluation
+ print(f"\n### STEP 5: MODEL EVALUATION ({eval_name.upper()}) ###")
+ if use_validation:
+ print("\n USING VALIDATION SET:")
+ print(" Evaluation on validation set for hyperparameter tuning")
+ print(" Test set remains 'unseen' for final evaluation")
+ else:
+ print("\n Evaluation TEST set")
+ print(" Without validation set, using test")
+ print(" IDEALLY: Use validation for tuning, test for final evaluation")
+
+ Y_pred = evaluate_model(model, X_eval_scaled, Y_eval, target_cols)
+
+ # Step 6: Feature Importance Analysis
+ print("\n### STEP 6: FEATURE IMPORTANCE ANALYSIS ###")
+ importance_df = analyze_feature_importance(model)
+
+ # Step 7: Saving model and artifacts
+ print("\n### STEP 7: SAVING MODEL ###")
+
+ # Saving model
+ model_filename = 'rf_personality_model.pkl'
+ with open(model_filename, 'wb') as f:
+ pickle.dump(model, f)
+ print(f" Model saved: {model_filename}")
+
+ # Saving scaler
+ scaler_filename = 'audio_feature_scaler.pkl'
+ with open(scaler_filename, 'wb') as f:
+ pickle.dump(scaler, f)
+ print(f" Scaler saved: {scaler_filename}")
+
+ # Saving information for the model
+ model_info = {
+ 'model_type': 'Random Forest Regressor',
+ 'n_estimators': 200,
+ 'max_depth': 20,
+ 'n_features': X_train_scaled.shape[1],
+ 'feature_description': 'Audio features (MFCCs, spectral, chroma, RMS)',
+ 'target_columns': target_cols,
+ 'n_train_samples': X_train.shape[0],
+ 'n_test_samples': X_test.shape[0],
+ 'audio_config': {
+ 'sample_rate': SAMPLE_RATE,
+ 'n_mfcc': N_MFCC,
+ 'n_fft': N_FFT,
+ 'hop_length': HOP_LENGTH,
+ 'max_audio_length': MAX_AUDIO_LENGTH
+ }
+ }
+
+ info_filename = 'model_info.pkl'
+ with open(info_filename, 'wb') as f:
+ pickle.dump(model_info, f)
+ print(f" Model information saved: {info_filename}")
+
+ # Summary report
+ print("\n" + "=" * 70)
+ print("TRAINING SUMMARY")
+ print("=" * 70)
+ print(f"Model: Random Forest Regressor (200 trees, max_depth=20)")
+ print(f"Features: {X_train_scaled.shape[1]} audio features")
+ print(f"Training samples: {X_train.shape[0]}")
+ print(f"{eval_name.capitalize()} samples: {X_eval.shape[0]}")
+ print(f"Targets: {', '.join(target_cols)}")
+ print(f"\nEvaluation data: {eval_name.upper()}")
+ if use_validation:
+ print(" Used validation set (CORRECT practice!)")
+ print(" Test set remains for final evaluation")
+ else:
+ print(" Used test set (validation not available)")
+ print("\nSaved files:")
+ print(f" {model_filename}")
+ print(f" {scaler_filename}")
+ print(f" {info_filename}")
+ print(f" prediction_plots.png")
+ print(f" feature_importance.png")
+ print("\n" + "=" * 70)
+ print(" Process completed successfully!")
+ print("=" * 70)
+
+
+if __name__ == "__main__":
+ main()
