@@ -9,7 +9,6 @@ import numpy as np
 import os
 import glob
 import librosa
-import subprocess
 from tqdm import tqdm
 from scipy.signal import find_peaks
 from sklearn.preprocessing import StandardScaler
@@ -87,42 +86,20 @@ def inspect_pkl_file(filepath, file_description, is_annotation=False):
 
 
 def count_audio_files(base_dir):
-    """Counts audio files (WAV or MP4) in directory structure."""
+    """Counts WAV audio files in directory structure."""
     audio_count = 0
     for root, dirs, files in os.walk(base_dir):
-        # Support both WAV and MP4 files
-        audio_files = [f for f in files if f.endswith('.wav') or f.endswith('.mp4')]
+        audio_files = [f for f in files if f.lower().endswith('.wav')]
         audio_count += len(audio_files)
     return audio_count
 
 
-def get_audio_path(media_path, temp_audio_path='temp_audio.wav'):
-    """Get audio path - if WAV, return directly; if MP4, extract audio using ffmpeg."""
+def get_audio_path(media_path):
+    """Return the WAV path if it exists and is non-empty, otherwise None."""
     try:
-        # If it's already a WAV file, return it directly
-        if media_path.endswith('.wav'):
+        if media_path.lower().endswith('.wav'):
             if os.path.exists(media_path) and os.path.getsize(media_path) > 1000:
                 return media_path
-            return None
-        
-        # If it's an MP4, extract audio to temp file
-        if media_path.endswith('.mp4'):
-            if os.path.exists(temp_audio_path):
-                os.remove(temp_audio_path)
-            
-            command = [
-                'ffmpeg', '-i', media_path, '-vn',
-                '-acodec', 'pcm_s16le', '-ar', str(SAMPLE_RATE),
-                '-ac', '1', '-y', temp_audio_path
-            ]
-            
-            result = subprocess.run(command, stdout=subprocess.DEVNULL, 
-                                   stderr=subprocess.DEVNULL, timeout=30)
-            
-            if result.returncode == 0 and os.path.exists(temp_audio_path):
-                if os.path.getsize(temp_audio_path) > 1000:
-                    return temp_audio_path
-        
         return None
     except:
         return None
@@ -247,19 +224,19 @@ def analyze_feature_importance():
     print("\n" + "=" * 70)
     print("FEATURE IMPORTANCE ANALYSIS")
     print("=" * 70)
-    print(f"\nAnalyzing {N_SAMPLES} videos to identify discriminative features...")
+    print(f"\nAnalyzing {N_SAMPLES} audio clips to identify discriminative features...")
     
     # Load annotations
     train_annotations = inspect_pkl_file(
         os.path.join(TRAIN_DIR, 'annotation_training.pkl'),
-        "Loading training annotations", is_annotation=False)
+        "Loading training annotations", is_annotation=True)
     
     if train_annotations is None:
         print("[ERROR] Cannot load annotations!")
         return
     
-    # Collect audio files (WAV or MP4)
-    print(f"\n[INFO] Collecting audio files...")
+    # Collect audio files (WAV only)
+    print(f"\n[INFO] Collecting WAV audio files...")
     audio_files = []
     for subdir in os.listdir(TRAIN_DIR):
         subdir_path = os.path.join(TRAIN_DIR, subdir)
@@ -267,39 +244,38 @@ def analyze_feature_importance():
             for inner_dir in os.listdir(subdir_path):
                 inner_path = os.path.join(subdir_path, inner_dir)
                 if os.path.isdir(inner_path) and not inner_dir.endswith('.zip'):
-                    # Try WAV files first, then MP4 files
                     wav_files = glob.glob(os.path.join(inner_path, '*.wav'))
-                    mp4_files = glob.glob(os.path.join(inner_path, '*.mp4'))
-                    audio_files.extend(wav_files + mp4_files)
+                    audio_files.extend(wav_files)
                     if len(audio_files) >= N_SAMPLES:
                         break
         if len(audio_files) >= N_SAMPLES:
             break
     
     audio_files = audio_files[:N_SAMPLES]
-    print(f"[OK] Found {len(audio_files)} audio files")
+    print(f"[OK] Found {len(audio_files)} WAV files")
     
     # Extract features
     print(f"\n[INFO] Extracting features from audio files...")
     data_samples = []
     
     for media_path in tqdm(audio_files, desc="Processing"):
-        # Get base filename (works for both .wav and .mp4)
+        # Get base filename (WAV)
         base_name = os.path.basename(media_path)
-        # Try both extensions for annotation lookup
-        wav_name = base_name.replace('.mp4', '.wav') if base_name.endswith('.mp4') else base_name
-        mp4_name = base_name.replace('.wav', '.mp4') if base_name.endswith('.wav') else base_name
         
-        # Check if annotations exist for this file
-        has_all_traits = False
+        # Check if annotations exist for this file (consider matching MP4 key)
+        candidate_names = [base_name]
+        if base_name.lower().endswith('.wav'):
+            candidate_names.append(base_name[:-4] + '.mp4')
+        elif base_name.lower().endswith('.mp4'):
+            candidate_names.append(base_name[:-4] + '.wav')
+
         annotation_name = None
-        for name in [base_name, wav_name, mp4_name]:
+        for name in candidate_names:
             if all(name in train_annotations[trait] for trait in TRAITS):
-                has_all_traits = True
                 annotation_name = name
                 break
-        
-        if not has_all_traits:
+
+        if annotation_name is None:
             continue
         
         audio_path = get_audio_path(media_path)
@@ -308,14 +284,7 @@ def analyze_feature_importance():
         
         features = extract_all_features(audio_path)
         
-        # Clean up temp file if we extracted from MP4
-        is_temp_file = audio_path != media_path
         if features is None:
-            if is_temp_file:
-                try:
-                    os.remove(audio_path)
-                except:
-                    pass
             continue
         
         sample = features.copy()
@@ -323,19 +292,13 @@ def analyze_feature_importance():
             sample[f'target_{trait}'] = train_annotations[trait][annotation_name]
         
         data_samples.append(sample)
-        
-        # Clean up temp file if we extracted from MP4
-        if is_temp_file:
-            try:
-                os.remove(audio_path)
-            except:
-                pass
+
     
     if len(data_samples) < 20:
-        print(f"\n[ERROR] Not enough samples. Only processed {len(data_samples)} videos.")
+        print(f"\n[ERROR] Not enough samples. Only processed {len(data_samples)} audio clips.")
         return
     
-    print(f"\n[OK] Successfully processed {len(data_samples)} videos")
+    print(f"\n[OK] Successfully processed {len(data_samples)} audio clips")
     
     # Create dataframe
     df = pd.DataFrame(data_samples)

@@ -31,8 +31,8 @@ VAL_DIR = os.path.join(BASE_DIR, 'val')
 SAMPLE_RATE = 16000
 N_MFCC = 13
 MAX_AUDIO_LENGTH = 15
-N_SAMPLES_TRAIN = 500  # Number of training samples
-N_SAMPLES_VAL = 200    # Number of validation samples
+N_SAMPLES_TRAIN = None  # None means use all available training samples
+N_SAMPLES_VAL = None    # None means use all available validation samples
 
 # Personality traits  
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -404,8 +404,10 @@ def main():
     print("=" * 70)
     print("PERSONALITY RECOGNITION MODEL TRAINING")
     print("=" * 70)
-    print(f"\nTraining samples: {N_SAMPLES_TRAIN}")
-    print(f"Validation samples: {N_SAMPLES_VAL}")
+    train_limit_display = N_SAMPLES_TRAIN if N_SAMPLES_TRAIN is not None else "All available"
+    val_limit_display = N_SAMPLES_VAL if N_SAMPLES_VAL is not None else "All available"
+    print(f"\nTraining sample limit: {train_limit_display}")
+    print(f"Validation sample limit: {val_limit_display}")
     print(f"Total features: 53")
     print(f"Traits: {len(TRAITS)}\n")
     
@@ -421,8 +423,9 @@ def main():
     print("[OK] Annotations loaded\n")
     
     # Collect audio files
-    print("[INFO] Collecting audio files...")
+    print(f"[INFO] Collecting audio files (limit: {train_limit_display})...")
     train_audio = collect_audio_files(TRAIN_DIR, max_files=N_SAMPLES_TRAIN)
+    print(f"[INFO] Collecting validation audio files (limit: {val_limit_display})...")
     val_audio = collect_audio_files(VAL_DIR, max_files=N_SAMPLES_VAL)
     print(f"[OK] Found {len(train_audio)} training audio files")
     print(f"[OK] Found {len(val_audio)} validation audio files\n")
