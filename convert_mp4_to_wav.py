@@ -11,7 +11,7 @@ from tqdm import tqdm
 from pathlib import Path
 
 # Settings
-BASE_DIR = '../First impressions v2'
+BASE_DIR = './'
 SAMPLE_RATE = 16000
 
 def convert_mp4_to_wav(mp4_path, wav_path):

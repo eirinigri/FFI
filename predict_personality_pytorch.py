@@ -1,8 +1,10 @@
 """
-Personality Prediction Script
-Use trained models to predict Big Five traits from video/audio files
+PyTorch Personality Prediction Script
+Use trained PyTorch models to predict Big Five traits from video/audio files
 """
 
+import torch
+import torch.nn as nn
 import joblib
 import numpy as np
 import librosa
@@ -15,6 +17,28 @@ SAMPLE_RATE = 16000
 N_MFCC = 13
 MAX_AUDIO_LENGTH = 15
 
+# Device selection with optimization
+def get_optimal_device():
+    """Get the best available device for computation."""
+    if torch.cuda.is_available():
+        return torch.device('cuda')
+    
+    # Check if MPS (Apple Silicon) is available
+    if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+        return torch.device('mps')
+    
+    # CPU with optimizations
+    torch.set_num_threads(4)  # Limit threads for better performance
+    return torch.device('cpu')
+
+DEVICE = get_optimal_device()
+print(f"Using device: {DEVICE}")
+
+# Enable optimizations for CPU inference
+if DEVICE.type == 'cpu':
+    torch.set_num_threads(4)  # Adjust based on your CPU
+    torch.backends.mkl.enabled = True if hasattr(torch.backends, 'mkl') else False
+
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
 TRAIT_NAMES = {
     'openness': 'Openness',
@@ -23,6 +47,33 @@ TRAIT_NAMES = {
     'agreeableness': 'Agreeableness',
     'neuroticism': 'Neuroticism'
 }
+
+
+class PersonalityNet(nn.Module):
+    """Neural network for personality trait prediction."""
+    
+    def __init__(self, input_size=53, hidden_sizes=[128, 64, 32], dropout=0.3):
+        super(PersonalityNet, self).__init__()
+        self.layers = nn.ModuleList()
+        
+        # Input layer
+        prev_size = input_size
+        
+        # Hidden layers
+        for hidden_size in hidden_sizes:
+            self.layers.append(nn.Linear(prev_size, hidden_size))
+            self.layers.append(nn.ReLU())
+            self.layers.append(nn.Dropout(dropout))
+            prev_size = hidden_size
+        
+        # Output layer
+        self.layers.append(nn.Linear(prev_size, 1))
+        self.layers.append(nn.Sigmoid())  # Output between 0 and 1
+        
+    def forward(self, x):
+        for layer in self.layers:
+            x = layer(x)
+        return x.squeeze()
 
 
 def extract_audio_from_video(video_path, temp_audio_path='temp_prediction_audio.wav'):
@@ -163,20 +214,49 @@ def extract_all_features(audio_path):
         return None
 
 
-def predict_personality(video_path):
+def load_pytorch_model(model_path, scaler_path):
+    """Load PyTorch model and scaler."""
+    try:
+        # Load model checkpoint
+        checkpoint = torch.load(model_path, map_location=DEVICE)
+        
+        # Create model with saved parameters
+        model = PersonalityNet(
+            input_size=checkpoint.get('input_size', 53),
+            hidden_sizes=checkpoint.get('hidden_sizes', [128, 64, 32]),
+            dropout=checkpoint.get('dropout', 0.3)
+        )
+        
+        # Load model state
+        model.load_state_dict(checkpoint['model_state_dict'])
+        model.to(DEVICE)
+        model.eval()
+        
+        # Load scaler
+        scaler = joblib.load(scaler_path)
+        
+        return model, scaler
+    except Exception as e:
+        print(f"[ERROR] Failed to load model: {e}")
+        return None, None
+
+
+def predict_personality(video_path, model_dir='models_pytorch'):
     """
-    Predict Big Five personality traits from a video file.
+    Predict Big Five personality traits from a video file using PyTorch models.
     
     Args:
         video_path: Path to video file (.mp4)
+        model_dir: Directory containing trained PyTorch models
     
     Returns:
         dict: Personality trait predictions
     """
     print(f"\n{'=' * 70}")
-    print(f"PERSONALITY PREDICTION")
+    print(f"PYTORCH PERSONALITY PREDICTION")
     print(f"{'=' * 70}")
     print(f"Video: {os.path.basename(video_path)}")
+    print(f"Device: {DEVICE}")
     print(f"\n[INFO] Extracting audio from video...")
     
     # Extract audio
@@ -211,25 +291,30 @@ def predict_personality(video_path):
     features_array = np.array(feature_values).reshape(1, -1)
     
     # Load models and predict
-    print("\n[INFO] Loading models and making predictions...")
+    print("\n[INFO] Loading PyTorch models and making predictions...")
     predictions = {}
     
     for trait in TRAITS:
         try:
-            model_path = f'models/model_{trait}.pkl'
-            scaler_path = f'models/scaler_{trait}.pkl'
+            model_path = os.path.join(model_dir, f'model_{trait}.pth')
+            scaler_path = os.path.join(model_dir, f'scaler_{trait}.pkl')
             
             if not os.path.exists(model_path) or not os.path.exists(scaler_path):
-                print(f"[WARNING] Model files not found for {trait}")
+                print(f"[WARNING] PyTorch model files not found for {trait}")
                 continue
             
-            model = joblib.load(model_path)
-            scaler = joblib.load(scaler_path)
+            model, scaler = load_pytorch_model(model_path, scaler_path)
+            if model is None:
+                continue
             
             # Normalize and predict
             features_scaled = scaler.transform(features_array)
-            prediction = model.predict(features_scaled)[0]
-            predictions[trait] = prediction
+            features_tensor = torch.FloatTensor(features_scaled).to(DEVICE)
+            
+            with torch.no_grad():
+                prediction = model(features_tensor).cpu().numpy()[0]
+            
+            predictions[trait] = float(prediction)
             
         except Exception as e:
             print(f"[ERROR] Failed to predict {trait}: {e}")
@@ -250,7 +335,7 @@ def print_results(predictions):
         return
     
     print(f"\n{'=' * 70}")
-    print("PERSONALITY PROFILE - BIG FIVE TRAITS")
+    print("PYTORCH PERSONALITY PROFILE - BIG FIVE TRAITS")
     print(f"{'=' * 70}\n")
     
     # Sort by score for better visualization
@@ -267,9 +352,34 @@ def print_results(predictions):
     print("INTERPRETATION:")
     print(f"{'=' * 70}")
     print(f"Scores range from 0.0 to 1.0 (higher = stronger trait)")
+    print(f"Powered by PyTorch neural networks with {DEVICE} acceleration")
     print(f"\nHighest trait: {TRAIT_NAMES[sorted_predictions[0][0]]} ({sorted_predictions[0][1]:.3f})")
     print(f"Lowest trait:  {TRAIT_NAMES[sorted_predictions[-1][0]]} ({sorted_predictions[-1][1]:.3f})")
     print(f"{'=' * 70}\n")
+
+
+def predict_batch(video_paths, model_dir='models_pytorch'):
+    """Predict personality traits for multiple videos."""
+    results = {}
+    
+    print(f"\n{'=' * 70}")
+    print(f"BATCH PYTORCH PERSONALITY PREDICTION")
+    print(f"{'=' * 70}")
+    print(f"Processing {len(video_paths)} videos...")
+    print(f"Device: {DEVICE}\n")
+    
+    for i, video_path in enumerate(video_paths, 1):
+        print(f"[{i}/{len(video_paths)}] Processing: {os.path.basename(video_path)}")
+        predictions = predict_personality(video_path, model_dir)
+        
+        if predictions:
+            results[video_path] = predictions
+            print(f"✓ Success")
+        else:
+            print(f"✗ Failed")
+        print("-" * 50)
+    
+    return results
 
 
 def main():
@@ -278,20 +388,34 @@ def main():
     
     if len(sys.argv) < 2:
         print("\nUSAGE:")
-        print("  python predict_personality.py <path_to_video.mp4>")
+        print("  python predict_personality_pytorch.py <path_to_video.mp4>")
+        print("  python predict_personality_pytorch.py <path_to_video.mp4> --model-dir <pytorch_model_directory>")
         print("\nEXAMPLE:")
-        print("  python predict_personality.py ../First\\ impressions\\ v2/train/train-1/training80_01/_uNup91ZYw0.002.mp4")
-        print("\n")
+        print("  python predict_personality_pytorch.py ../testing/_01AyUz9J9I.001.wav")
+        print("  python predict_personality_pytorch.py video.mp4 --model-dir models_pytorch")
+        print("\nNOTE:")
+        print("  Make sure to train PyTorch models first using train_model_pytorch.py")
+        print()
         return
     
     video_path = sys.argv[1]
+    model_dir = 'models_pytorch'
+    
+    # Parse optional model directory
+    if len(sys.argv) >= 4 and sys.argv[2] == '--model-dir':
+        model_dir = sys.argv[3]
     
     if not os.path.exists(video_path):
         print(f"\n[ERROR] Video file not found: {video_path}\n")
         return
     
+    if not os.path.exists(model_dir):
+        print(f"\n[ERROR] Model directory not found: {model_dir}")
+        print("Train PyTorch models first using: python train_model_pytorch.py\n")
+        return
+    
     # Make prediction
-    predictions = predict_personality(video_path)
+    predictions = predict_personality(video_path, model_dir)
     
     # Print results
     if predictions:
@@ -302,4 +426,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
