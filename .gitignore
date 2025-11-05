@@ -1,0 +1,7 @@
+# Ignore large dataset directories tracked outside Git
+training/
+validation/
+testing/
+
+# Ignore common local artifacts
+.DS_Store
