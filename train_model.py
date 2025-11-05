@@ -3,11 +3,11 @@ Complete Training and Evaluation Script for Personality Recognition
 Trains models for all Big Five traits and evaluates feature importance
 """
 
+import argparse
 import pickle
 import pandas as pd
 import numpy as np
 import os
-import glob
 import librosa
 import subprocess
 from tqdm import tqdm
@@ -22,10 +22,9 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import joblib
 
 # Settings
-BASE_DIR = '../First impressions v2'
-TRAIN_DIR = os.path.join(BASE_DIR, 'train')
-TEST_DIR = os.path.join(BASE_DIR, 'test')
-VAL_DIR = os.path.join(BASE_DIR, 'val')
+TRAIN_DIR = './training'
+VAL_DIR = './validation'
+TEST_DIR = './testing'
 
 # Audio settings
 SAMPLE_RATE = 16000
@@ -202,20 +201,21 @@ def load_annotations(filepath):
 
 
 def collect_audio_files(base_dir, max_files=None):
-    """Collect all audio file paths (WAV or MP4)."""
+    """Collect all audio file paths (WAV or MP4) from a base directory."""
     audio_files = []
-    for subdir in os.listdir(base_dir):
-        subdir_path = os.path.join(base_dir, subdir)
-        if os.path.isdir(subdir_path):
-            for inner_dir in os.listdir(subdir_path):
-                inner_path = os.path.join(subdir_path, inner_dir)
-                if os.path.isdir(inner_path) and not inner_dir.endswith('.zip'):
-                    # Try WAV files first, then MP4 files
-                    wav_files = glob.glob(os.path.join(inner_path, '*.wav'))
-                    mp4_files = glob.glob(os.path.join(inner_path, '*.mp4'))
-                    audio_files.extend(wav_files + mp4_files)
-                    if max_files and len(audio_files) >= max_files:
-                        return audio_files[:max_files]
+    supported_ext = ('.wav', '.mp4')
+
+    for root, _, files in os.walk(base_dir):
+        for filename in sorted(files):
+            if not filename.lower().endswith(supported_ext):
+                continue
+
+            file_path = os.path.join(root, filename)
+            audio_files.append(file_path)
+
+            if max_files and len(audio_files) >= max_files:
+                return audio_files[:max_files]
+
     return audio_files
 
 
@@ -361,6 +361,51 @@ def train_and_evaluate_models(df_train, df_val, feature_names):
     return models, scalers, results, feature_importance
 
 
+def evaluate_on_test_set(models, scalers, feature_names):
+    """Run a one-time evaluation on the held-out test split."""
+    print("\n" + "=" * 70)
+    print("FINAL TEST EVALUATION")
+    print("=" * 70)
+
+    test_annotations = load_annotations(os.path.join(TEST_DIR, 'annotation_test.pkl'))
+    if test_annotations is None:
+        print("[ERROR] Could not load test annotations. Skipping test evaluation.")
+        return
+
+    test_audio = collect_audio_files(TEST_DIR)
+    if not test_audio:
+        print("[ERROR] No audio files found in test directory. Skipping test evaluation.")
+        return
+
+    df_test = extract_features_from_audio(test_audio, test_annotations, "Test")
+    if df_test.empty:
+        print("[ERROR] Failed to extract any test samples. Skipping test evaluation.")
+        return
+
+    print(f"[OK] Prepared {len(df_test)} test samples\n")
+
+    for trait in TRAITS:
+        print(f"{'-' * 70}")
+        print(f"[INFO] Evaluating on test set: {TRAIT_NAMES[trait]}")
+        model = models[trait]
+        scaler = scalers[trait]
+
+        X_test = df_test[feature_names].values
+        y_test = df_test[f'target_{trait}'].values
+        X_test_scaled = scaler.transform(X_test)
+
+        y_pred = model.predict(X_test_scaled)
+
+        mae = mean_absolute_error(y_test, y_pred)
+        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+        r2 = r2_score(y_test, y_pred)
+
+        print(f"  Test MAE : {mae:.4f}")
+        print(f"  Test RMSE: {rmse:.4f}")
+        print(f"  Test R²  : {r2:.4f}\n")
+
+
+
 def print_summary(results):
     """Print summary of all models."""
     print("\n\n" + "=" * 70)
@@ -399,7 +444,7 @@ def save_models(models, scalers, save_dir='models'):
     print(f"\n[OK] Models saved to '{save_dir}/' directory")
 
 
-def main():
+def main(evaluate_test=False):
     """Main training pipeline."""
     print("=" * 70)
     print("PERSONALITY RECOGNITION MODEL TRAINING")
@@ -423,7 +468,7 @@ def main():
     print("[OK] Annotations loaded\n")
     
     # Collect audio files
-    print(f"[INFO] Collecting audio files (limit: {train_limit_display})...")
+    print(f"[INFO] Collecting training audio files (limit: {train_limit_display})...")
     train_audio = collect_audio_files(TRAIN_DIR, max_files=N_SAMPLES_TRAIN)
     print(f"[INFO] Collecting validation audio files (limit: {val_limit_display})...")
     val_audio = collect_audio_files(VAL_DIR, max_files=N_SAMPLES_VAL)
@@ -456,6 +501,10 @@ def main():
     
     # Save models
     save_models(models, scalers)
+
+    # Optional final evaluation on held-out test set
+    if evaluate_test:
+        evaluate_on_test_set(models, scalers, feature_names)
     
     print("\n" + "=" * 70)
     print("[SUCCESS] TRAINING COMPLETE")
@@ -463,5 +512,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Train personality recognition models")
+    parser.add_argument(
+        "--evaluate-test",
+        action="store_true",
+        help="After training, run a single evaluation on the held-out test split"
+    )
+    args = parser.parse_args()
+
+    main(evaluate_test=args.evaluate_test)
 

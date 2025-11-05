@@ -16,10 +16,10 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 
 # Settings
-BASE_DIR = '../First impressions v2'
-TRAIN_DIR = os.path.join(BASE_DIR, 'train')
-VAL_DIR = os.path.join(BASE_DIR, 'val')
-TEST_DIR = os.path.join(BASE_DIR, 'test')
+BASE_DIR = '.'
+TRAIN_DIR = os.path.join(BASE_DIR, 'training')
+VAL_DIR = os.path.join(BASE_DIR, 'validation')
+TEST_DIR = os.path.join(BASE_DIR, 'testing')
 
 SAMPLE_RATE = 16000
 N_MFCC = 13
@@ -238,19 +238,13 @@ def analyze_feature_importance():
     # Collect audio files (WAV only)
     print(f"\n[INFO] Collecting WAV audio files...")
     audio_files = []
-    for subdir in os.listdir(TRAIN_DIR):
-        subdir_path = os.path.join(TRAIN_DIR, subdir)
-        if os.path.isdir(subdir_path):
-            for inner_dir in os.listdir(subdir_path):
-                inner_path = os.path.join(subdir_path, inner_dir)
-                if os.path.isdir(inner_path) and not inner_dir.endswith('.zip'):
-                    wav_files = glob.glob(os.path.join(inner_path, '*.wav'))
-                    audio_files.extend(wav_files)
-                    if len(audio_files) >= N_SAMPLES:
-                        break
+    for root, _, files in os.walk(TRAIN_DIR):
+        wav_paths = [os.path.join(root, f) for f in sorted(files)
+                     if f.lower().endswith('.wav')]
+        audio_files.extend(wav_paths)
         if len(audio_files) >= N_SAMPLES:
             break
-    
+
     audio_files = audio_files[:N_SAMPLES]
     print(f"[OK] Found {len(audio_files)} WAV files")
     
