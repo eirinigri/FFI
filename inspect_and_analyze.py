@@ -7,10 +7,9 @@ import pickle
 import pandas as pd
 import numpy as np
 import os
-import glob
-import librosa
 from tqdm import tqdm
-from scipy.signal import find_peaks
+
+from audio_feature_utils import extract_all_features
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
@@ -21,9 +20,6 @@ TRAIN_DIR = os.path.join(BASE_DIR, 'training')
 VAL_DIR = os.path.join(BASE_DIR, 'validation')
 TEST_DIR = os.path.join(BASE_DIR, 'testing')
 
-SAMPLE_RATE = 16000
-N_MFCC = 13
-MAX_AUDIO_LENGTH = 15
 N_SAMPLES = 200  # Number of samples for feature analysis
 
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -36,10 +32,10 @@ TRAIT_NAMES = {
 }
 
 
-def inspect_pkl_file(filepath, file_description, is_annotation=False):
+def inspect_pickle(filepath, description, is_annotation=False):
     """Inspects a .pkl file and displays information."""
     print("\n" + "=" * 70)
-    print(f"{file_description}")
+    print(f"{description}")
     print("=" * 70)
     
     if not os.path.exists(filepath):
@@ -105,120 +101,6 @@ def get_audio_path(media_path):
         return None
 
 
-def extract_formants(y, sr, n_formants=4):
-    """Extract formant frequencies using LPC."""
-    try:
-        pre_emphasis = 0.97
-        y_emphasized = np.append(y[0], y[1:] - pre_emphasis * y[:-1])
-        lpc_order = int(sr / 1000) + 2
-        lpc_coeffs = librosa.lpc(y_emphasized, order=lpc_order)
-        roots = np.roots(lpc_coeffs)
-        roots = roots[np.imag(roots) >= 0]
-        angles = np.arctan2(np.imag(roots), np.real(roots))
-        frequencies = angles * (sr / (2 * np.pi))
-        frequencies = sorted([f for f in frequencies if 0 < f < sr/2])
-        formants = [f for f in frequencies[:n_formants] if f > 90]
-        while len(formants) < n_formants:
-            formants.append(0.0)
-        return formants[:n_formants]
-    except:
-        return [0.0] * n_formants
-
-
-def extract_all_features(audio_path):
-    """Extract comprehensive audio features (53 features total)."""
-    try:
-        y, sr = librosa.load(audio_path, sr=SAMPLE_RATE, duration=MAX_AUDIO_LENGTH)
-        if len(y) < SAMPLE_RATE:
-            return None
-        
-        features = {}
-        
-        # 1. MFCCs
-        mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=N_MFCC)
-        for i in range(N_MFCC):
-            features[f'mfcc_{i+1}_mean'] = np.mean(mfccs[i])
-            features[f'mfcc_{i+1}_std'] = np.std(mfccs[i])
-        
-        # 2. Pitch features
-        pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
-        pitch_values = [pitches[magnitudes[:, t].argmax(), t] 
-                       for t in range(pitches.shape[1]) 
-                       if pitches[magnitudes[:, t].argmax(), t] > 0]
-        
-        if len(pitch_values) > 0:
-            features['pitch_mean'] = np.mean(pitch_values)
-            features['pitch_std'] = np.std(pitch_values)
-            features['pitch_min'] = np.min(pitch_values)
-            features['pitch_max'] = np.max(pitch_values)
-            features['pitch_range'] = np.max(pitch_values) - np.min(pitch_values)
-        else:
-            for k in ['pitch_mean', 'pitch_std', 'pitch_min', 'pitch_max', 'pitch_range']:
-                features[k] = 0.0
-        
-        # 3. Energy features
-        rms = librosa.feature.rms(y=y)[0]
-        features['energy_mean'] = np.mean(rms)
-        features['energy_std'] = np.std(rms)
-        features['energy_max'] = np.max(rms)
-        
-        # 4. Zero Crossing Rate
-        zcr = librosa.feature.zero_crossing_rate(y)[0]
-        features['zcr_mean'] = np.mean(zcr)
-        features['zcr_std'] = np.std(zcr)
-        
-        # 5. Spectral features
-        spectral_centroids = librosa.feature.spectral_centroid(y=y, sr=sr)[0]
-        features['spectral_centroid_mean'] = np.mean(spectral_centroids)
-        features['spectral_centroid_std'] = np.std(spectral_centroids)
-        
-        spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)[0]
-        features['spectral_rolloff_mean'] = np.mean(spectral_rolloff)
-        
-        spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)[0]
-        features['spectral_bandwidth_mean'] = np.mean(spectral_bandwidth)
-        
-        # 6. Tempo
-        tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        features['tempo'] = tempo
-        
-        # 7. Chroma features
-        chroma = librosa.feature.chroma_stft(y=y, sr=sr)
-        features['chroma_mean'] = np.mean(chroma)
-        features['chroma_std'] = np.std(chroma)
-        
-        # 8. Spectral contrast
-        contrast = librosa.feature.spectral_contrast(y=y, sr=sr)
-        features['spectral_contrast_mean'] = np.mean(contrast)
-        features['spectral_contrast_std'] = np.std(contrast)
-        
-        # 9. Formant frequencies
-        frame_length = int(0.025 * sr)
-        hop_length = int(0.010 * sr)
-        formant_values = {f'f{i+1}': [] for i in range(4)}
-        
-        for i in range(0, len(y) - frame_length, hop_length):
-            frame = y[i:i + frame_length]
-            if len(frame) == frame_length:
-                formants = extract_formants(frame, sr, n_formants=4)
-                for j, f_val in enumerate(formants):
-                    if f_val > 0:
-                        formant_values[f'f{j+1}'].append(f_val)
-        
-        for i in range(4):
-            formant_key = f'f{i+1}'
-            if len(formant_values[formant_key]) > 0:
-                features[f'formant_F{i+1}_mean'] = np.mean(formant_values[formant_key])
-                features[f'formant_F{i+1}_std'] = np.std(formant_values[formant_key])
-            else:
-                features[f'formant_F{i+1}_mean'] = 0.0
-                features[f'formant_F{i+1}_std'] = 0.0
-        
-        return features
-    except:
-        return None
-
-
 def analyze_feature_importance():
     """Analyze which features are most important for each trait."""
     print("\n" + "=" * 70)
@@ -227,7 +109,7 @@ def analyze_feature_importance():
     print(f"\nAnalyzing {N_SAMPLES} audio clips to identify discriminative features...")
     
     # Load annotations
-    train_annotations = inspect_pkl_file(
+    train_annotations = inspect_pickle(
         os.path.join(TRAIN_DIR, 'annotation_training.pkl'),
         "Loading training annotations", is_annotation=True)
     
@@ -347,8 +229,8 @@ def inspect_dataset():
     train_trans_path = os.path.join(TRAIN_DIR, 'transcription_training.pkl')
     
     print("\n[TRAINING DATA]")
-    inspect_pkl_file(train_ann_path, "Training Annotations", is_annotation=True)
-    inspect_pkl_file(train_trans_path, "Training Transcriptions", is_annotation=False)
+    inspect_pickle(train_ann_path, "Training Annotations", is_annotation=True)
+    inspect_pickle(train_trans_path, "Training Transcriptions", is_annotation=False)
     train_audio = count_audio_files(TRAIN_DIR)
     print(f"\nAudio files found: {train_audio}")
     
@@ -357,8 +239,8 @@ def inspect_dataset():
     val_trans_path = os.path.join(VAL_DIR, 'transcription_validation.pkl')
     
     print("\n[VALIDATION DATA]")
-    inspect_pkl_file(val_ann_path, "Validation Annotations", is_annotation=True)
-    inspect_pkl_file(val_trans_path, "Validation Transcriptions", is_annotation=False)
+    inspect_pickle(val_ann_path, "Validation Annotations", is_annotation=True)
+    inspect_pickle(val_trans_path, "Validation Transcriptions", is_annotation=False)
     val_audio = count_audio_files(VAL_DIR)
     print(f"\nAudio files found: {val_audio}")
     
@@ -367,8 +249,8 @@ def inspect_dataset():
     test_trans_path = os.path.join(TEST_DIR, 'transcription_test.pkl')
     
     print("\n[TEST DATA]")
-    inspect_pkl_file(test_ann_path, "Test Annotations", is_annotation=True)
-    inspect_pkl_file(test_trans_path, "Test Transcriptions", is_annotation=False)
+    inspect_pickle(test_ann_path, "Test Annotations", is_annotation=True)
+    inspect_pickle(test_trans_path, "Test Transcriptions", is_annotation=False)
     test_audio = count_audio_files(TEST_DIR)
     print(f"\nAudio files found: {test_audio}")
     

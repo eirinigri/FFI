@@ -8,13 +8,11 @@ import pickle
 import pandas as pd
 import numpy as np
 import os
-import librosa
 import subprocess
 import hashlib
 from tqdm import tqdm
 import warnings
 warnings.filterwarnings('ignore')
-from scipy.signal import find_peaks
 import time
 import joblib
 
@@ -25,6 +23,14 @@ from torch.utils.data import DataLoader, TensorDataset
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
+from audio_feature_utils import (
+    MAX_AUDIO_LENGTH,
+    N_MFCC,
+    SAMPLE_RATE,
+    extract_all_features,
+    extract_formants,
+)
+
 # Settings
 TRAIN_DIR = './training'
 VAL_DIR = './validation'
@@ -32,9 +38,6 @@ TEST_DIR = './testing'
 CACHE_DIR = './feature_cache'
 
 # Audio settings
-SAMPLE_RATE = 16000
-N_MFCC = 13
-MAX_AUDIO_LENGTH = 15
 N_SAMPLES_TRAIN = None
 N_SAMPLES_VAL = None
 
@@ -162,118 +165,17 @@ def get_audio_path(media_path, temp_audio_path='temp_audio.wav'):
         return None
 
 
-def extract_formants(y, sr, n_formants=4):
-    """Extract formant frequencies using LPC."""
-    try:
-        pre_emphasis = 0.97
-        y_emphasized = np.append(y[0], y[1:] - pre_emphasis * y[:-1])
-        lpc_order = int(sr / 1000) + 2
-        lpc_coeffs = librosa.lpc(y_emphasized, order=lpc_order)
-        roots = np.roots(lpc_coeffs)
-        roots = roots[np.imag(roots) >= 0]
-        angles = np.arctan2(np.imag(roots), np.real(roots))
-        frequencies = angles * (sr / (2 * np.pi))
-        frequencies = sorted([f for f in frequencies if 0 < f < sr/2])
-        formants = [f for f in frequencies[:n_formants] if f > 90]
-        while len(formants) < n_formants:
-            formants.append(0.0)
-        return formants[:n_formants]
-    except:
-        return [0.0] * n_formants
-
-
 def extract_all_features(audio_path):
-    """Extract comprehensive audio features (53 features total)."""
-    try:
-        y, sr = librosa.load(audio_path, sr=SAMPLE_RATE, duration=MAX_AUDIO_LENGTH)
-        if len(y) < SAMPLE_RATE:
-            return None
-        
-        features = {}
-        
-        # 1. MFCCs (26 features)
-        mfccs = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=N_MFCC)
-        for i in range(N_MFCC):
-            features[f'mfcc_{i+1}_mean'] = np.mean(mfccs[i])
-            features[f'mfcc_{i+1}_std'] = np.std(mfccs[i])
-        
-        # 2. Pitch features (5 features)
-        pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
-        pitch_values = [pitches[magnitudes[:, t].argmax(), t] 
-                       for t in range(pitches.shape[1]) 
-                       if pitches[magnitudes[:, t].argmax(), t] > 0]
-        
-        if len(pitch_values) > 0:
-            features['pitch_mean'] = np.mean(pitch_values)
-            features['pitch_std'] = np.std(pitch_values)
-            features['pitch_min'] = np.min(pitch_values)
-            features['pitch_max'] = np.max(pitch_values)
-            features['pitch_range'] = np.max(pitch_values) - np.min(pitch_values)
-        else:
-            for k in ['pitch_mean', 'pitch_std', 'pitch_min', 'pitch_max', 'pitch_range']:
-                features[k] = 0.0
-        
-        # 3. Energy features (3 features)
-        rms = librosa.feature.rms(y=y)[0]
-        features['energy_mean'] = np.mean(rms)
-        features['energy_std'] = np.std(rms)
-        features['energy_max'] = np.max(rms)
-        
-        # 4. Zero Crossing Rate (2 features)
-        zcr = librosa.feature.zero_crossing_rate(y)[0]
-        features['zcr_mean'] = np.mean(zcr)
-        features['zcr_std'] = np.std(zcr)
-        
-        # 5. Spectral features (5 features)
-        spectral_centroids = librosa.feature.spectral_centroid(y=y, sr=sr)[0]
-        features['spectral_centroid_mean'] = np.mean(spectral_centroids)
-        features['spectral_centroid_std'] = np.std(spectral_centroids)
-        
-        spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr)[0]
-        features['spectral_rolloff_mean'] = np.mean(spectral_rolloff)
-        
-        spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr)[0]
-        features['spectral_bandwidth_mean'] = np.mean(spectral_bandwidth)
-        
-        # 6. Tempo (1 feature)
-        tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        features['tempo'] = tempo
-        
-        # 7. Chroma features (2 features)
-        chroma = librosa.feature.chroma_stft(y=y, sr=sr)
-        features['chroma_mean'] = np.mean(chroma)
-        features['chroma_std'] = np.std(chroma)
-        
-        # 8. Spectral contrast (2 features)
-        contrast = librosa.feature.spectral_contrast(y=y, sr=sr)
-        features['spectral_contrast_mean'] = np.mean(contrast)
-        features['spectral_contrast_std'] = np.std(contrast)
-        
-        # 9. Formant frequencies (8 features)
-        frame_length = int(0.025 * sr)
-        hop_length = int(0.010 * sr)
-        formant_values = {f'f{i+1}': [] for i in range(4)}
-        
-        for i in range(0, len(y) - frame_length, hop_length):
-            frame = y[i:i + frame_length]
-            if len(frame) == frame_length:
-                formants = extract_formants(frame, sr, n_formants=4)
-                for j, f_val in enumerate(formants):
-                    if f_val > 0:
-                        formant_values[f'f{j+1}'].append(f_val)
-        
-        for i in range(4):
-            formant_key = f'f{i+1}'
-            if len(formant_values[formant_key]) > 0:
-                features[f'formant_F{i+1}_mean'] = np.mean(formant_values[formant_key])
-                features[f'formant_F{i+1}_std'] = np.std(formant_values[formant_key])
-            else:
-                features[f'formant_F{i+1}_mean'] = 0.0
-                features[f'formant_F{i+1}_std'] = 0.0
-        
-        return features
-    except Exception as e:
-        return None
+    """Wrapper to preserve existing signature while using shared utilities."""
+
+    return extract_all_features(
+        audio_path,
+        sample_rate=SAMPLE_RATE,
+        n_mfcc=N_MFCC,
+        max_audio_length=MAX_AUDIO_LENGTH,
+        formant_extractor=extract_formants,
+        on_error=lambda exc: None,
+    )
 
 
 def load_annotations(filepath):
