@@ -8,6 +8,11 @@ import pickle
 import pandas as pd
 import numpy as np
 import os
+<<<<<<< Updated upstream
+=======
+import librosa
+from audio_features import extract_all_features
+>>>>>>> Stashed changes
 import subprocess
 import hashlib
 from tqdm import tqdm
@@ -15,10 +20,14 @@ import warnings
 warnings.filterwarnings('ignore')
 import time
 import joblib
+from train_utils import train_pytorch_model, evaluate_model
+
+# Advanced stats + Praat
 
 import torch
 import torch.nn as nn
 import torch.optim as optim
+from models import OptimizedPersonalityNet
 from torch.utils.data import DataLoader, TensorDataset
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
@@ -38,8 +47,20 @@ TEST_DIR = './testing'
 CACHE_DIR = './feature_cache'
 
 # Audio settings
+<<<<<<< Updated upstream
+=======
+SAMPLE_RATE = 16000
+N_MFCC = 16
+MAX_AUDIO_LENGTH = 15
+>>>>>>> Stashed changes
 N_SAMPLES_TRAIN = None
 N_SAMPLES_VAL = None
+
+# Frame/functional settings
+FRAME_LENGTH = 0.025  # 25 ms
+HOP_LENGTH   = 0.010  # 10 ms
+N_DCT        = 10     # number of DCT coeffs per contour
+N_FORMANTS   = 5      # F1–F5
 
 # PyTorch settings
 BATCH_SIZE = 32
@@ -79,48 +100,6 @@ TRAIT_NAMES = {
 }
 
 
-class OptimizedPersonalityNet(nn.Module):
-    """Optimized neural network for personality prediction."""
-    
-    def __init__(self, input_size=53, hidden_sizes=[128, 64, 32], dropout=0.3):
-        super(OptimizedPersonalityNet, self).__init__()
-        
-        self.input_size = input_size
-        self.hidden_sizes = hidden_sizes
-        self.dropout_rate = dropout
-        
-        layers = []
-        prev_size = input_size
-        
-        # Input normalization
-        layers.append(nn.BatchNorm1d(input_size))
-        
-        # Hidden layers with residual connections for deeper networks
-        for i, hidden_size in enumerate(hidden_sizes):
-            layers.append(nn.Linear(prev_size, hidden_size))
-            layers.append(nn.BatchNorm1d(hidden_size))
-            layers.append(nn.ReLU(inplace=True))
-            layers.append(nn.Dropout(dropout))
-            prev_size = hidden_size
-        
-        # Output layer
-        layers.append(nn.Linear(prev_size, 1))
-        layers.append(nn.Sigmoid())
-        
-        self.network = nn.Sequential(*layers)
-        
-        # Initialize weights
-        self._initialize_weights()
-    
-    def _initialize_weights(self):
-        """Initialize network weights for better convergence."""
-        for m in self.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                nn.init.constant_(m.bias, 0)
-    
-    def forward(self, x):
-        return self.network(x).squeeze()
 
 
 def get_file_hash(filepath):
@@ -165,6 +144,7 @@ def get_audio_path(media_path, temp_audio_path='temp_audio.wav'):
         return None
 
 
+<<<<<<< Updated upstream
 def extract_all_features(audio_path):
     """Wrapper to preserve existing signature while using shared utilities."""
 
@@ -176,6 +156,28 @@ def extract_all_features(audio_path):
         formant_extractor=extract_formants,
         on_error=lambda exc: None,
     )
+=======
+def extract_formants(y, sr, n_formants=4):
+    """Extract formant frequencies using LPC."""
+    try:
+        pre_emphasis = 0.97
+        y_emphasized = np.append(y[0], y[1:] - pre_emphasis * y[:-1])
+        lpc_order = int(sr / 1000) + 2
+        lpc_coeffs = librosa.lpc(y_emphasized, order=lpc_order)
+        roots = np.roots(lpc_coeffs)
+        roots = roots[np.imag(roots) >= 0]
+        angles = np.arctan2(np.imag(roots), np.real(roots))
+        frequencies = angles * (sr / (2 * np.pi))
+        frequencies = sorted([f for f in frequencies if 0 < f < sr/2])
+        formants = [f for f in frequencies[:n_formants] if f > 90]
+        while len(formants) < n_formants:
+            formants.append(0.0)
+        return formants[:n_formants]
+    except:
+        return [0.0] * n_formants
+
+
+>>>>>>> Stashed changes
 
 
 def load_annotations(filepath):
@@ -307,107 +309,6 @@ def extract_features_with_cache(audio_files, annotations, desc="Processing", cac
     
     return pd.DataFrame(data_samples)
 
-
-def train_pytorch_model(X_train, y_train, X_val, y_val, trait_name):
-    """Train a PyTorch model for a single trait."""
-    input_size = X_train.shape[1]
-    
-    # Create model
-    model = OptimizedPersonalityNet(
-        input_size=input_size,
-        hidden_sizes=[128, 64, 32],
-        dropout=0.3
-    ).to(DEVICE)
-    
-    # Loss and optimizer
-    criterion = nn.MSELoss()
-    optimizer = optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=1e-4)
-    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, patience=5, factor=0.5)
-    
-    # Data loaders
-    train_dataset = TensorDataset(
-        torch.FloatTensor(X_train).to(DEVICE),
-        torch.FloatTensor(y_train).to(DEVICE)
-    )
-    val_dataset = TensorDataset(
-        torch.FloatTensor(X_val).to(DEVICE),
-        torch.FloatTensor(y_val).to(DEVICE)
-    )
-    
-    train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE)
-    
-    # Training loop with early stopping
-    best_val_loss = float('inf')
-    patience_counter = 0
-    train_losses = []
-    val_losses = []
-    
-    print(f"Training {trait_name} on {DEVICE}...")
-    
-    for epoch in range(EPOCHS):
-        # Training
-        model.train()
-        train_loss = 0.0
-        for batch_X, batch_y in train_loader:
-            optimizer.zero_grad()
-            outputs = model(batch_X)
-            loss = criterion(outputs, batch_y)
-            loss.backward()
-            optimizer.step()
-            train_loss += loss.item()
-        
-        # Validation
-        model.eval()
-        val_loss = 0.0
-        with torch.no_grad():
-            for batch_X, batch_y in val_loader:
-                outputs = model(batch_X)
-                loss = criterion(outputs, batch_y)
-                val_loss += loss.item()
-        
-        train_loss /= len(train_loader)
-        val_loss /= len(val_loader)
-        train_losses.append(train_loss)
-        val_losses.append(val_loss)
-        
-        scheduler.step(val_loss)
-        
-        # Early stopping
-        if val_loss < best_val_loss:
-            best_val_loss = val_loss
-            patience_counter = 0
-            best_model_state = model.state_dict().copy()
-        else:
-            patience_counter += 1
-        
-        if epoch % 10 == 0:
-            print(f"  Epoch {epoch:3d}: Train Loss = {train_loss:.6f}, Val Loss = {val_loss:.6f}")
-        
-        if patience_counter >= PATIENCE:
-            print(f"  Early stopping at epoch {epoch}")
-            break
-    
-    # Restore best model
-    model.load_state_dict(best_model_state)
-    
-    return model, train_losses, val_losses
-
-
-def evaluate_model(model, X, y):
-    """Evaluate model and return predictions and metrics."""
-    model.eval()
-    with torch.no_grad():
-        X_tensor = torch.FloatTensor(X).to(DEVICE)
-        predictions = model(X_tensor).cpu().numpy()
-    
-    mae = mean_absolute_error(y, predictions)
-    rmse = np.sqrt(mean_squared_error(y, predictions))
-    r2 = r2_score(y, predictions)
-    
-    return predictions, mae, rmse, r2
-
-
 def train_and_evaluate_models(df_train, df_val, feature_names):
     """Train PyTorch models for each trait."""
     print("\n" + "=" * 70)
@@ -443,11 +344,12 @@ def train_and_evaluate_models(df_train, df_val, feature_names):
         
         # Train model
         model, train_losses, val_losses = train_pytorch_model(
-            X_train_scaled, y_train, X_val_scaled, y_val, TRAIT_NAMES[trait])
+            X_train_scaled, y_train, X_val_scaled, y_val, TRAIT_NAMES[trait],
+            DEVICE, BATCH_SIZE, EPOCHS, PATIENCE)
         
         # Evaluate
-        train_pred, train_mae, train_rmse, train_r2 = evaluate_model(model, X_train_scaled, y_train)
-        val_pred, val_mae, val_rmse, val_r2 = evaluate_model(model, X_val_scaled, y_val)
+        train_pred, train_mae, train_rmse, train_r2 = evaluate_model(model, X_train_scaled, y_train, DEVICE)
+        val_pred, val_mae, val_rmse, val_r2 = evaluate_model(model, X_val_scaled, y_val, DEVICE)
         
         # Store results
         results[trait] = {
@@ -481,7 +383,7 @@ def save_pytorch_models(models, scalers, save_dir='models_pytorch'):
         model_path = os.path.join(save_dir, f'model_{trait}.pth')
         torch.save({
             'model_state_dict': models[trait].state_dict(),
-            'input_size': 53,
+            'input_size': getattr(models[trait], 'input_size', None),
             'hidden_sizes': [128, 64, 32],
             'dropout': 0.3,
             'device': str(DEVICE)
@@ -551,7 +453,7 @@ def evaluate_test_set(models, scalers, feature_names, use_cache=True):
         X_test_scaled = scaler.transform(X_test)
         
         # Get predictions and metrics
-        test_pred, test_mae, test_rmse, test_r2 = evaluate_model(model, X_test_scaled, y_test)
+        test_pred, test_mae, test_rmse, test_r2 = evaluate_model(model, X_test_scaled, y_test, DEVICE)
         
         # Store results
         test_results[trait] = {
@@ -662,12 +564,6 @@ def print_summary(results):
     print(f"Device used: {DEVICE}")
     
     print("\n" + "=" * 70)
-    print("PERFORMANCE COMPARISON TO SKLEARN:")
-    print("=" * 70)
-    print("✓ Faster training with batched processing")
-    print("✓ Better convergence with advanced optimizers")
-    print("✓ Early stopping prevents overfitting")
-    print("✓ Feature caching saves hours on repeated runs")
 
 
 def main(use_cache=True, evaluate_test=False):
@@ -677,7 +573,7 @@ def main(use_cache=True, evaluate_test=False):
     print("=" * 70)
     print(f"Device: {DEVICE}")
     print(f"Feature caching: {'Enabled' if use_cache else 'Disabled'}")
-    print(f"Total features: 53")
+    print(f"Feature extraction: Advanced LLD + Functionals")
     print(f"Traits: {len(TRAITS)}\n")
     
     # Load annotations
@@ -718,6 +614,9 @@ def main(use_cache=True, evaluate_test=False):
     # Get feature names
     feature_names = [col for col in df_train.columns if not col.startswith('target_')]
     print(f"[INFO] Using {len(feature_names)} features")
+    print(f"\n[INFO] Feature list:")
+    for i, feat in enumerate(feature_names, 1):
+        print(f"  {i:4d}. {feat}")
     
     # Train models
     models, scalers, results = train_and_evaluate_models(df_train, df_val, feature_names)

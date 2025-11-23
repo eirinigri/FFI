@@ -158,17 +158,21 @@ def predict_personality(video_path, model_dir='models_pytorch'):
     print(f"\n{'=' * 70}")
     print(f"PYTORCH PERSONALITY PREDICTION")
     print(f"{'=' * 70}")
-    print(f"Video: {os.path.basename(video_path)}")
+    print(f"Input: {os.path.basename(video_path)}")
     print(f"Device: {DEVICE}")
-    print(f"\n[INFO] Extracting audio from video...")
     
-    # Extract audio
-    audio_path = extract_audio_from_video(video_path)
-    if audio_path is None:
-        print("[ERROR] Failed to extract audio from video!")
-        return None
+    # Check if input is already a WAV file
+    if video_path.lower().endswith('.wav'):
+        print(f"\n[INFO] Using WAV file directly...")
+        audio_path = video_path
+    else:
+        print(f"\n[INFO] Extracting audio from video...")
+        audio_path = extract_audio_from_video(video_path)
+        if audio_path is None:
+            print("[ERROR] Failed to extract audio from video!")
+            return None
+        print("[OK] Audio extracted")
     
-    print("[OK] Audio extracted")
     print("[INFO] Extracting audio features...")
     
     # Extract features
@@ -227,11 +231,12 @@ def predict_personality(video_path, model_dir='models_pytorch'):
         except Exception as e:
             print(f"[ERROR] Failed to predict {trait}: {e}")
     
-    # Clean up
-    try:
-        os.remove(audio_path)
-    except:
-        pass
+    # Clean up temp audio file (only if we extracted it from video)
+    if not video_path.lower().endswith('.wav'):
+        try:
+            os.remove(audio_path)
+        except:
+            pass
     
     return predictions
 

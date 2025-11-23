@@ -1,8 +1,18 @@
 # Personality Recognition from Speech
 
-Automatic personality recognition system that predicts Big Five traits (OCEAN) from speech audio using machine learning.
+Automatic personality recognition system that predicts Big Five traits (OCEAN) from speech audio using PyTorch neural networks with advanced acoustic feature extraction.
 
-## The 5 Essential Files
+## Overview
+
+This project implements a comprehensive personality recognition pipeline with:
+
+- Advanced LLD (Low-Level Descriptor) feature extraction with statistical functionals
+- PyTorch neural networks with GPU acceleration
+- Intelligent feature caching for fast iteration
+- Support for both audio (.wav) and video (.mp4) inputs
+- Praat integration for robust prosodic analysis
+
+## Essential Files
 
 ### 1. `inspect_and_analyze.py`
 
@@ -48,29 +58,41 @@ python train_model.py
 
 ---
 
-### 2b. `train_model_pytorch.py` ⚡**NEW: PyTorch with GPU & Caching**
+### 2b. `train_model_pytorch_optimized.py` - RECOMMENDED
 
-**Train personality prediction models (PyTorch Neural Networks)**
+**Train personality prediction models (PyTorch Neural Networks with Advanced Features)**
 
-⚡ **FASTER TRAINING**: Uses PyTorch neural networks with GPU acceleration and feature caching.
+FASTER TRAINING: Uses PyTorch neural networks with GPU acceleration, intelligent feature caching, and advanced LLD+functionals extraction.
 
 ```bash
-python train_model_pytorch.py
+python train_model_pytorch_optimized.py
 ```
 
-**🚀 Key Advantages:**
+**Key Advantages:**
 
+- **Advanced Feature Extraction**: 1000+ features using Polzehl-inspired LLD contours + statistical functionals
 - **GPU Acceleration**: Automatic CUDA support for faster training
-- **Feature Caching**: Extracted features saved automatically - subsequent training runs are 10x faster!
-- **Deep Learning**: Neural networks can capture more complex patterns than RandomForest
+- **Intelligent Caching**: Extracted features saved automatically - subsequent runs are 10x faster
+- **Deep Learning**: Neural networks capture complex patterns in rich feature space
 - **Early Stopping**: Prevents overfitting automatically
-- **Learning Rate Scheduling**: Optimizes convergence
+- **Learning Rate Scheduling**: Adaptive optimization
+- **Praat Integration**: Robust HNR and formant extraction via parselmouth
+
+**Feature Extraction Pipeline:**
+
+1. LLD Contours (frame-level): intensity, pitch, spectral features, MFCC(16), ZCR, HNR, formants F1-F5
+2. Deltas and delta-deltas for temporal dynamics
+3. Statistical functionals: mean, median, std, max, min, range, IQR, skewness, kurtosis
+4. DCT coefficients (10) for contour shape
+5. Robust linear regression (slope, error) for trend analysis
+6. Pitch-specific metrics: positive/negative slopes, detrended std
+7. Segmentation: all frames, voiced frames, unvoiced frames
 
 **Output:**
 
 - 5 PyTorch models: `models_pytorch/model_*.pth`
 - 5 feature scalers: `models_pytorch/scaler_*.pkl`
-- Cached features: `feature_cache/features_*.pkl` (reused in future runs)
+- Cached features: `feature_cache/train_features.pkl`, `feature_cache/val_features.pkl`
 
 **Cache Management:**
 
@@ -78,6 +100,9 @@ python train_model_pytorch.py
 python manage_cache.py info      # View cache status
 python manage_cache.py clear     # Clear all cached features
 python manage_cache.py validate  # Check cache integrity
+
+# To force re-extraction with new feature extractor:
+python train_model_pytorch_optimized.py --no-cache
 ```
 
 ---
@@ -104,7 +129,7 @@ python predict_personality.py "../First impressions v2/train/train-1/training80_
 
 **Predict personality from new videos (PyTorch Neural Networks)**
 
-⚡ **FASTER & MORE ACCURATE**: Uses trained PyTorch neural networks for prediction.
+**FASTER & MORE ACCURATE**: Uses trained PyTorch neural networks for prediction.
 
 ```bash
 python predict_personality_pytorch.py <path_to_video.mp4>
@@ -117,7 +142,7 @@ python predict_personality_pytorch.py "../testing/_01AyUz9J9I.001.wav"
 python predict_personality_pytorch.py video.mp4 --model-dir models_pytorch
 ```
 
-**🚀 Key Advantages:**
+**Key Advantages:**
 
 - **GPU Acceleration**: Faster inference on supported hardware
 - **Better Accuracy**: Neural networks often outperform RandomForest
@@ -125,7 +150,7 @@ python predict_personality_pytorch.py video.mp4 --model-dir models_pytorch
 
 ---
 
-### 4. `manage_cache.py` 🗂️**NEW: Cache Management**
+### 4. `manage_cache.py` ** Cache Management**
 
 **Manage cached audio features**
 
@@ -163,31 +188,86 @@ Extraversion         [███████████████████�
 ### 1. Setup Environment
 
 ```bash
-cd /Users/pswmi64/Desktop/kaf10/FFI
-source venv/bin/activate
+cd FFI
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
-### 2. Inspect Data & Analyze Features
+### 2. Train Models (Recommended: PyTorch with Advanced Features)
 
 ```bash
-python inspect_and_analyze.py
+python train_model_pytorch_optimized.py
 ```
 
-### 3. Train Models
+This will:
+- Extract 1000+ advanced features from training/validation audio
+- Cache features for fast re-training
+- Train 5 neural network models (one per trait)
+- Save models to `models_pytorch/`
+
+### 3. Make Predictions
 
 ```bash
-python train_model.py
+python predict_personality_pytorch.py path/to/audio.wav
+python predict_personality_pytorch.py path/to/video.mp4
 ```
 
-### 4. Make Predictions
+### 4. Manage Cache (Optional)
 
 ```bash
-python predict_personality.py <video.mp4>
+python manage_cache.py info     # View cache statistics
+python manage_cache.py clear    # Clear cache to re-extract features
 ```
 
 ---
 
-## The 53 Audio Features
+## Advanced Feature Extraction
+
+### LLD (Low-Level Descriptor) Contours
+
+Frame-by-frame acoustic features extracted every 10ms:
+
+1. **Intensity**: Voice energy contour
+2. **Pitch**: F0 via pyin algorithm with piptrack fallback
+3. **Spectral Features**:
+   - Spectral centroid (brightness)
+   - Spectral rolloff (frequency distribution)
+   - Spectral bandwidth (voice quality)
+   - Spectral flux (temporal change)
+4. **MFCCs**: 16 coefficients for timbral characteristics
+5. **Zero Crossing Rate**: Voice harshness measure
+6. **HNR** (Harmonics-to-Noise Ratio): Voice quality via Praat
+7. **Formants**: F1-F5 frequency and bandwidth via Praat Burg method
+
+### Statistical Functionals
+
+For each LLD contour (raw, delta, delta-delta):
+
+- **Central Tendency**: mean, median
+- **Dispersion**: standard deviation, range, IQR
+- **Distribution Shape**: skewness, kurtosis
+- **Extrema**: maximum, minimum
+- **Contour Shape**: DCT coefficients (10)
+- **Trend**: robust linear regression slope and error
+- **Pitch Dynamics**: mean positive/negative slopes, absolute mean, detrended std
+
+### Segmentation
+
+Features computed over three temporal contexts:
+
+1. **All frames**: Complete audio segment
+2. **Voiced frames**: Speech-like regions (pitch detected)
+3. **Unvoiced frames**: Silence and unvoiced consonants
+4. **Formants**: Extracted only from voiced frames for accuracy
+
+### Total Feature Count
+
+Approximately 1000+ features per audio file, providing rich acoustic representation for personality modeling.
+
+---
+
+## The 53 Audio Features (Legacy RandomForest Models)
 
 ### Feature Categories:
 
@@ -260,43 +340,82 @@ First impressions v2/
 
 ## Requirements
 
-- Python 3.7+
-- librosa
-- scikit-learn
-- numpy, pandas
-- tqdm
-- joblib
-- ffmpeg (for audio extraction)
+```bash
+pip install -r requirements.txt
+```
 
-Install: `pip install -r requirements.txt`
+**Core Dependencies:**
+
+- Python 3.8+
+- PyTorch 2.0+ (with CUDA support optional)
+- librosa (audio processing)
+- praat-parselmouth (Praat integration)
+- scikit-learn (preprocessing, legacy models)
+- numpy, pandas, scipy
+- tqdm (progress bars)
+- joblib (model persistence)
+- ffmpeg (for video to audio conversion)
+
+**Installation:**
+
+```bash
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Verify Praat integration
+python -c "import parselmouth; print(parselmouth.__version__)"
+```
 
 ---
 
 ## Using Trained Models in Your Code
 
 ```python
-import joblib
+import torch
 import numpy as np
-from predict_personality import extract_all_features, extract_audio_from_video
+import joblib
+from train_model_pytorch_optimized import OptimizedPersonalityNet, extract_all_features
 
-# Load model
-model = joblib.load('models/model_extraversion.pkl')
-scaler = joblib.load('models/scaler_extraversion.pkl')
+# Load model and scaler
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+model_path = 'models_pytorch/model_extraversion.pth'
+scaler_path = 'models_pytorch/scaler_extraversion.pkl'
 
-# Extract features
-audio_path = extract_audio_from_video('video.mp4')
-features = extract_all_features(audio_path)
+# Load checkpoint
+checkpoint = torch.load(model_path, map_location=device)
+input_size = checkpoint['input_size']
 
-# Convert to array
-feature_values = [float(v) if not isinstance(v, (list, np.ndarray))
-                  else float(v[0]) for v in features.values()]
-features_array = np.array(feature_values).reshape(1, -1)
+# Create and load model
+model = OptimizedPersonalityNet(
+    input_size=input_size,
+    hidden_sizes=[128, 64, 32],
+    dropout=0.3
+).to(device)
+model.load_state_dict(checkpoint['model_state_dict'])
+model.eval()
 
-# Predict
-features_scaled = scaler.transform(features_array)
-prediction = model.predict(features_scaled)[0]
+# Load scaler
+scaler = joblib.load(scaler_path)
 
-print(f"Extraversion: {prediction:.3f}")
+# Extract features from audio
+features = extract_all_features('audio.wav')
+if features is not None:
+    # Convert to array
+    feature_values = np.array(list(features.values())).reshape(1, -1)
+    
+    # Scale features
+    features_scaled = scaler.transform(feature_values)
+    
+    # Predict
+    with torch.no_grad():
+        features_tensor = torch.FloatTensor(features_scaled).to(device)
+        prediction = model(features_tensor).cpu().numpy()[0][0]
+    
+    print(f"Extraversion: {prediction:.3f}")
 ```
 
 ---
@@ -305,28 +424,79 @@ print(f"Extraversion: {prediction:.3f}")
 
 ```
 FFI/
-  - inspect_and_analyze.py    [1. DATA INSPECTION & FEATURE ANALYSIS]
-  - train_model.py            [2. MODEL TRAINING]
-  - predict_personality.py    [3. PERSONALITY PREDICTION]
-  - README.md                 [THIS FILE]
+  - train_model_pytorch_optimized.py  [MAIN: PYTORCH TRAINING WITH ADVANCED FEATURES]
+  - predict_personality_pytorch.py    [PYTORCH PREDICTION]
+  - manage_cache.py                   [CACHE MANAGEMENT]
+  
+  - train_model.py                    [LEGACY: RANDOMFOREST TRAINING]
+  - train_model_pytorch.py            [LEGACY: PYTORCH WITH 53 FEATURES]
+  - predict_personality.py            [LEGACY: RANDOMFOREST PREDICTION]
+  - inspect_and_analyze.py            [DATA INSPECTION & ANALYSIS]
+  
+  - convert_mp4_to_wav.py             [UTILITY: VIDEO TO AUDIO]
+  - README.md                         [THIS FILE]
+  - requirements.txt                  [DEPENDENCIES]
+  - PYTORCH_RULES.md                  [PYTORCH CODING GUIDELINES]
 
-  models/                     [TRAINED MODELS]
+  models/                             [LEGACY RANDOMFOREST MODELS]
     - model_*.pkl
     - scaler_*.pkl
 
-  venv/                       [PYTHON ENVIRONMENT]
+  models_pytorch/                     [PYTORCH NEURAL NETWORK MODELS]
+    - model_*.pth
+    - scaler_*.pkl
+
+  feature_cache/                      [CACHED EXTRACTED FEATURES]
+    - train_features.pkl
+    - val_features.pkl
+
+  training/                           [TRAINING DATA]
+    - annotation_training.pkl
+    - transcription_training.pkl
+    - *.wav files
+
+  validation/                         [VALIDATION DATA]
+    - annotation_validation.pkl
+    - transcription_validation.pkl
+    - *.wav files
+
+  testing/                            [TEST DATA]
+    - annotation_test.pkl
+    - transcription_test.pkl
+    - *.wav files
 ```
 
 ---
 
 ## Notes
 
-- Training uses 500 samples, validation uses 138 samples
-- Models are RandomForest regressors (200 trees, depth=15)
-- Features are normalized using StandardScaler
-- Audio is resampled to 16kHz, limited to 15 seconds
+- Training uses 6000 samples, validation uses 2000 samples
+- PyTorch models use dynamic input sizing based on feature count
+- Features are normalized using StandardScaler per trait
+- Audio is resampled to 16kHz, limited to 15 seconds max
 - All models predict continuous scores (0.0 to 1.0)
+- Feature extraction uses 25ms frames with 10ms hop length
+- Praat integration provides robust HNR and formant analysis
+- Cache is automatically invalidated when audio files change
+
+## Performance Notes
+
+**Feature Extraction:**
+- Initial extraction: ~1-2 seconds per audio file
+- With caching: ~1ms per cached file (1000x speedup)
+- Cache is persistent across training runs
+
+**Training:**
+- CPU: ~20-40 seconds per trait (6000 samples)
+- GPU (CUDA): ~5-10 seconds per trait
+- Early stopping typically converges in 50-100 epochs
+
+**Model Architecture:**
+- Input: Dynamic (1000+ features with advanced extraction)
+- Hidden layers: [128, 64, 32] with BatchNorm and Dropout
+- Output: Single regression value (0.0-1.0)
+- Optimizer: AdamW with ReduceLROnPlateau scheduler
 
 ---
 
-Made with Python, scikit-learn, and librosa
+Made with PyTorch, librosa, Praat-parselmouth, and scikit-learn

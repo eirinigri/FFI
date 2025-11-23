@@ -2,6 +2,7 @@
 training/
 validation/
 testing/
+feature_cache/
 
 # Ignore common local artifacts
 .DS_Store
