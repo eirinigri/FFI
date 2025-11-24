@@ -37,9 +37,17 @@ def _extract_lld_contours(y, sr):
     llds['intensity'] = librosa.amplitude_to_db(np.maximum(rms, 1e-12), ref=np.max(rms) + 1e-9)
     # Pitch (F0) + voiced flag
     try:
+        # pyin requires longer frames for low frequencies (fmin=50Hz -> period=20ms, need >2 periods -> >40ms)
+        # 2048 samples @ 16kHz is ~128ms, which is safe and standard for pitch
+        pitch_frame_length = 2048 
         f0, vflag, _ = librosa.pyin(
-            y, fmin=50, fmax=500, sr=sr, frame_length=frame_length, hop_length=hop_length
+            y, fmin=50, fmax=500, sr=sr, frame_length=pitch_frame_length, hop_length=hop_length
         )
+        # Resize f0 to match other features (which use standard frame_length)
+        # pyin output might differ in length due to different frame_length/padding
+        target_len = int(np.ceil(len(y) / hop_length)) # Approximate target length
+        # But actually, let's just rely on the fact that we handle length mismatches at the end of this function
+        
         f0 = np.nan_to_num(f0, nan=0.0)
         llds['pitch'] = f0
         llds['voiced_flag'] = vflag.astype(float)

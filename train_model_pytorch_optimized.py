@@ -8,19 +8,19 @@ import pickle
 import pandas as pd
 import numpy as np
 import os
-<<<<<<< Updated upstream
-=======
 import librosa
 from audio_features import extract_all_features
->>>>>>> Stashed changes
 import subprocess
 import hashlib
 from tqdm import tqdm
 import warnings
 warnings.filterwarnings('ignore')
 import time
+import time
 import joblib
-from train_utils import train_pytorch_model, evaluate_model
+from joblib import Parallel, delayed
+from joblib import Parallel, delayed
+from train_utils import train_pytorch_model, evaluate_model, plot_training_history, plot_predictions, save_results_csv, plot_correlation_matrix
 
 # Advanced stats + Praat
 
@@ -31,28 +31,21 @@ from models import OptimizedPersonalityNet
 from torch.utils.data import DataLoader, TensorDataset
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import KFold
 
-from audio_feature_utils import (
-    MAX_AUDIO_LENGTH,
-    N_MFCC,
-    SAMPLE_RATE,
-    extract_all_features,
-    extract_formants,
-)
+
 
 # Settings
 TRAIN_DIR = './training'
 VAL_DIR = './validation'
 TEST_DIR = './testing'
 CACHE_DIR = './feature_cache'
+RESULTS_DIR = './results'
 
 # Audio settings
-<<<<<<< Updated upstream
-=======
 SAMPLE_RATE = 16000
 N_MFCC = 16
 MAX_AUDIO_LENGTH = 15
->>>>>>> Stashed changes
 N_SAMPLES_TRAIN = None
 N_SAMPLES_VAL = None
 
@@ -144,19 +137,6 @@ def get_audio_path(media_path, temp_audio_path='temp_audio.wav'):
         return None
 
 
-<<<<<<< Updated upstream
-def extract_all_features(audio_path):
-    """Wrapper to preserve existing signature while using shared utilities."""
-
-    return extract_all_features(
-        audio_path,
-        sample_rate=SAMPLE_RATE,
-        n_mfcc=N_MFCC,
-        max_audio_length=MAX_AUDIO_LENGTH,
-        formant_extractor=extract_formants,
-        on_error=lambda exc: None,
-    )
-=======
 def extract_formants(y, sr, n_formants=4):
     """Extract formant frequencies using LPC."""
     try:
@@ -175,9 +155,6 @@ def extract_formants(y, sr, n_formants=4):
         return formants[:n_formants]
     except:
         return [0.0] * n_formants
-
-
->>>>>>> Stashed changes
 
 
 def load_annotations(filepath):
@@ -209,8 +186,52 @@ def collect_audio_files(base_dir, max_files=None):
     return audio_files
 
 
+
+def get_annotation_name(media_path, annotations):
+    """Find the matching annotation name for a file."""
+    base_name = os.path.basename(media_path)
+    wav_name = base_name.replace('.mp4', '.wav') if base_name.endswith('.mp4') else base_name
+    mp4_name = base_name.replace('.wav', '.mp4') if base_name.endswith('.wav') else base_name
+    
+    for name in [base_name, wav_name, mp4_name]:
+        if all(name in annotations[trait] for trait in TRAITS):
+            return name
+    return None
+
+
+def process_single_file(media_path, annotations):
+    """Process a single file for feature extraction (helper for parallelization)."""
+    # Check if annotations exist
+    annotation_name = get_annotation_name(media_path, annotations)
+    if annotation_name is None:
+        return None
+    
+    # Extract audio and features
+    audio_path = get_audio_path(media_path)
+    if audio_path is None:
+        return None
+    
+    features = extract_all_features(audio_path)
+    
+    # Clean up temp file
+    is_temp_file = audio_path != media_path
+    if is_temp_file:
+        try:
+            os.remove(audio_path)
+        except:
+            pass
+    
+    if features is None:
+        return None
+        
+    # Return file hash for caching if needed
+    file_hash = get_file_hash(media_path)
+    
+    return features, annotation_name, file_hash
+
+
 def extract_features_with_cache(audio_files, annotations, desc="Processing", cache_name="default"):
-    """Extract features with intelligent caching."""
+    """Extract features with intelligent caching and parallel processing."""
     os.makedirs(CACHE_DIR, exist_ok=True)
     cache_file = os.path.join(CACHE_DIR, f'{cache_name}_features.pkl')
     
@@ -227,73 +248,54 @@ def extract_features_with_cache(audio_files, annotations, desc="Processing", cac
     data_samples = []
     new_features = {}
     cache_hits = 0
+    files_to_process = []
     
-    for media_path in tqdm(audio_files, desc=desc):
-        # Check cache first
+    # First pass: Check cache
+    print(f"[INFO] Checking cache for {len(audio_files)} files...")
+    for media_path in audio_files:
         file_hash = get_file_hash(media_path)
         if file_hash and file_hash in cached_features:
             features = cached_features[file_hash]
-            cache_hits += 1
+            
+            # Add targets
+            annotation_name = get_annotation_name(media_path, annotations)
+            if annotation_name:
+                sample = features.copy()
+                for trait in TRAITS:
+                    sample[f'target_{trait}'] = annotations[trait][annotation_name]
+                data_samples.append(sample)
+                cache_hits += 1
         else:
-            # Get base filename for annotation lookup
-            base_name = os.path.basename(media_path)
-            wav_name = base_name.replace('.mp4', '.wav') if base_name.endswith('.mp4') else base_name
-            mp4_name = base_name.replace('.wav', '.mp4') if base_name.endswith('.wav') else base_name
+            files_to_process.append(media_path)
             
-            # Check if annotations exist
-            has_all_traits = False
-            annotation_name = None
-            for name in [base_name, wav_name, mp4_name]:
-                if all(name in annotations[trait] for trait in TRAITS):
-                    has_all_traits = True
-                    annotation_name = name
-                    break
-            
-            if not has_all_traits:
-                continue
-            
-            # Extract audio and features
-            audio_path = get_audio_path(media_path)
-            if audio_path is None:
-                continue
-            
-            features = extract_all_features(audio_path)
-            
-            # Clean up temp file
-            is_temp_file = audio_path != media_path
-            if is_temp_file:
-                try:
-                    os.remove(audio_path)
-                except:
-                    pass
-            
-            if features is None:
-                continue
-            
-            # Cache the features
-            if file_hash:
-                new_features[file_hash] = features
+    if cache_hits > 0:
+        print(f"[INFO] Found {cache_hits} files in cache")
+    
+    # Second pass: Process remaining files in parallel
+    if files_to_process:
+        # Use slightly fewer cores to prevent UI freeze/OOM on MacBook Air
+        n_jobs = max(1, joblib.cpu_count() - 2)
+        print(f"[INFO] Processing {len(files_to_process)} new files with {n_jobs} cores...")
         
-        # Get annotation name
-        base_name = os.path.basename(media_path)
-        wav_name = base_name.replace('.mp4', '.wav') if base_name.endswith('.mp4') else base_name
-        mp4_name = base_name.replace('.wav', '.mp4') if base_name.endswith('.wav') else base_name
+        results = Parallel(n_jobs=n_jobs)(
+            delayed(process_single_file)(media_path, annotations) 
+            for media_path in tqdm(files_to_process, desc=desc)
+        )
         
-        annotation_name = None
-        for name in [base_name, wav_name, mp4_name]:
-            if all(name in annotations[trait] for trait in TRAITS):
-                annotation_name = name
-                break
-        
-        if annotation_name is None:
-            continue
-        
-        # Add target values
-        sample = features.copy()
-        for trait in TRAITS:
-            sample[f'target_{trait}'] = annotations[trait][annotation_name]
-        
-        data_samples.append(sample)
+        # Collect results
+        for res in results:
+            if res is not None:
+                features, annotation_name, file_hash = res
+                
+                # Add targets
+                sample = features.copy()
+                for trait in TRAITS:
+                    sample[f'target_{trait}'] = annotations[trait][annotation_name]
+                
+                data_samples.append(sample)
+                
+                if file_hash:
+                    new_features[file_hash] = features
     
     # Update cache
     if new_features:
@@ -301,11 +303,9 @@ def extract_features_with_cache(audio_files, annotations, desc="Processing", cac
         try:
             with open(cache_file, 'wb') as f:
                 pickle.dump(cached_features, f)
-            print(f"[INFO] Cached {len(new_features)} new features, {cache_hits} cache hits")
+            print(f"[INFO] Cached {len(new_features)} new features")
         except:
             print("[WARNING] Could not save cache")
-    else:
-        print(f"[INFO] {cache_hits} cache hits, 0 new extractions")
     
     return pd.DataFrame(data_samples)
 
@@ -364,6 +364,11 @@ def train_and_evaluate_models(df_train, df_val, feature_names):
         models[trait] = model
         scalers[trait] = scaler
         
+        # Visualize and Save
+        plot_training_history(train_losses, val_losses, TRAIT_NAMES[trait], os.path.join(RESULTS_DIR, 'plots'))
+        plot_predictions(y_val, val_pred, f"{TRAIT_NAMES[trait]} (Val)", os.path.join(RESULTS_DIR, 'plots'))
+        save_results_csv(y_val, val_pred, f"{TRAIT_NAMES[trait]}_val", os.path.join(RESULTS_DIR, 'data'))
+        
         # Print results
         print(f"\nTraining Performance:")
         print(f"  MAE: {train_mae:.4f}  |  RMSE: {train_rmse:.4f}  |  R²: {train_r2:.4f}")
@@ -371,7 +376,143 @@ def train_and_evaluate_models(df_train, df_val, feature_names):
         print(f"  MAE: {val_mae:.4f}  |  RMSE: {val_rmse:.4f}  |  R²: {val_r2:.4f}")
         print(f"\nTraining time: {results[trait]['training_time']:.1f} seconds")
     
+    # Generate correlation matrix
+    print("\n[INFO] Generating correlation matrix...")
+    plot_correlation_matrix(df_train, TRAITS, os.path.join(RESULTS_DIR, 'plots'), "Trait Correlations (Training Set)")
+    
     return models, scalers, results
+
+
+def train_k_fold_cv(df_all, feature_names, k_folds=5):
+    """Train using K-Fold Cross-Validation."""
+    print("\n" + "=" * 70)
+    print(f"PYTORCH {k_folds}-FOLD CROSS-VALIDATION")
+    print("=" * 70)
+    print(f"Device: {DEVICE}")
+    print(f"Batch size: {BATCH_SIZE}")
+    print(f"Learning rate: {LEARNING_RATE}")
+    print(f"Max epochs: {EPOCHS}")
+    
+    kf = KFold(n_splits=k_folds, shuffle=True, random_state=42)
+    
+    # Store aggregated results
+    cv_summary = {trait: {'mae': [], 'rmse': [], 'r2': []} for trait in TRAITS}
+    
+    # We will save the best model from the last fold (or best overall) to disk
+    # For simplicity in this script, we return the models from the last fold
+    final_models = {}
+    final_scalers = {}
+    
+    for trait in TRAITS:
+        print(f"\n{'=' * 70}")
+        print(f"[INFO] Cross-Validating: {TRAIT_NAMES[trait]}")
+        print('=' * 70)
+        
+        X_all = df_all[feature_names].values
+        y_all = df_all[f'target_{trait}'].values
+        
+        fold_metrics = {'mae': [], 'rmse': [], 'r2': []}
+        
+        for fold, (train_idx, val_idx) in enumerate(kf.split(X_all)):
+            print(f"\n  Fold {fold+1}/{k_folds}")
+            
+            X_train, X_val = X_all[train_idx], X_all[val_idx]
+            y_train, y_val = y_all[train_idx], y_all[val_idx]
+            
+            # Normalize features (fit on train, transform val)
+            scaler = StandardScaler()
+            X_train_scaled = scaler.fit_transform(X_train)
+            X_val_scaled = scaler.transform(X_val)
+            
+            # Train model
+            model, _, _ = train_pytorch_model(
+                X_train_scaled, y_train, X_val_scaled, y_val, 
+                f"{TRAIT_NAMES[trait]} (Fold {fold+1})",
+                DEVICE, BATCH_SIZE, EPOCHS, PATIENCE
+            )
+            
+            # Keep the last fold's model/scaler for saving (or logic to keep best)
+            final_models[trait] = model
+            final_scalers[trait] = scaler
+            
+            # Save fold history
+            plot_training_history(train_losses, val_losses, f"{TRAIT_NAMES[trait]} Fold {fold+1}", os.path.join(RESULTS_DIR, 'plots', 'folds'))
+            
+            # Evaluate on validation fold
+            fold_pred, val_mae, val_rmse, val_r2 = evaluate_model(model, X_val_scaled, y_val, DEVICE)
+            
+            print(f"    -> MAE: {val_mae:.4f} | RMSE: {val_rmse:.4f} | R²: {val_r2:.4f}")
+            
+            fold_metrics['mae'].append(val_mae)
+            fold_metrics['rmse'].append(val_rmse)
+            fold_metrics['r2'].append(val_r2)
+            
+            # Collect predictions for aggregate plot
+            if fold == 0:
+                all_y_true = y_val
+                all_y_pred = fold_pred
+            else:
+                all_y_true = np.concatenate([all_y_true, y_val])
+                all_y_pred = np.concatenate([all_y_pred, fold_pred])
+            
+        # Average metrics for this trait
+        avg_mae = np.mean(fold_metrics['mae'])
+        std_mae = np.std(fold_metrics['mae'])
+        avg_rmse = np.mean(fold_metrics['rmse'])
+        avg_r2 = np.mean(fold_metrics['r2'])
+        
+        cv_summary[trait]['mae'] = fold_metrics['mae']
+        cv_summary[trait]['rmse'] = fold_metrics['rmse']
+        cv_summary[trait]['r2'] = fold_metrics['r2']
+        
+        # Plot aggregate CV predictions
+        plot_predictions(all_y_true, all_y_pred, f"{TRAIT_NAMES[trait]} (CV Aggregate)", os.path.join(RESULTS_DIR, 'plots'))
+        save_results_csv(all_y_true, all_y_pred, f"{TRAIT_NAMES[trait]}_cv_aggregate", os.path.join(RESULTS_DIR, 'data'))
+        
+        print(f"\n  {TRAIT_NAMES[trait]} Average Performance:")
+        avg_mae = np.mean(fold_metrics['mae'])
+        std_mae = np.std(fold_metrics['mae'])
+        avg_rmse = np.mean(fold_metrics['rmse'])
+        avg_r2 = np.mean(fold_metrics['r2'])
+        
+        cv_summary[trait]['mae'] = fold_metrics['mae']
+        cv_summary[trait]['rmse'] = fold_metrics['rmse']
+        cv_summary[trait]['r2'] = fold_metrics['r2']
+        
+        print(f"\n  {TRAIT_NAMES[trait]} Average Performance:")
+        print(f"    MAE:  {avg_mae:.4f} ± {std_mae:.4f}")
+        print(f"    RMSE: {avg_rmse:.4f}")
+        print(f"    R²:   {avg_r2:.4f}")
+
+    # Generate correlation matrix for CV
+    print("\n[INFO] Generating correlation matrix...")
+    plot_correlation_matrix(df_all, TRAITS, os.path.join(RESULTS_DIR, 'plots'), "Trait Correlations (CV Combined Set)")
+
+    return final_models, final_scalers, cv_summary
+
+
+def print_cv_summary(cv_summary):
+    """Print summary of Cross-Validation results."""
+    print("\n\n" + "=" * 70)
+    print("FINAL CROSS-VALIDATION SUMMARY")
+    print("=" * 70)
+    
+    print("\n{:<20s} {:>15s} {:>15s} {:>15s}".format(
+        "Trait", "Avg MAE", "Avg RMSE", "Avg R²"))
+    print("-" * 70)
+    
+    for trait in TRAITS:
+        r = cv_summary[trait]
+        print("{:<20s} {:>9.4f}±{:<5.4f} {:>15.4f} {:>15.4f}".format(
+            TRAIT_NAMES[trait], 
+            np.mean(r['mae']), np.std(r['mae']),
+            np.mean(r['rmse']), 
+            np.mean(r['r2'])
+        ))
+    
+    print("-" * 70)
+    print(f"Device used: {DEVICE}")
+    print("\n" + "=" * 70)
 
 
 def save_pytorch_models(models, scalers, save_dir='models_pytorch'):
@@ -493,51 +634,26 @@ def evaluate_test_set(models, scalers, feature_names, use_cache=True):
 
 
 def extract_features_from_audio(audio_files, annotations, desc="Processing"):
-    """Extract features from audio file list without caching (for compatibility)."""
-    data_samples = []
+    """Extract features from audio file list without caching (parallelized)."""
+    n_jobs = max(1, joblib.cpu_count() - 2)
+    print(f"[INFO] Processing {len(audio_files)} files with {n_jobs} cores...")
     
-    for media_path in tqdm(audio_files, desc=desc):
-        # Get base filename for annotation lookup
-        base_name = os.path.basename(media_path)
-        wav_name = base_name.replace('.mp4', '.wav') if base_name.endswith('.mp4') else base_name
-        mp4_name = base_name.replace('.wav', '.mp4') if base_name.endswith('.wav') else base_name
-        
-        # Check if annotations exist
-        has_all_traits = False
-        annotation_name = None
-        for name in [base_name, wav_name, mp4_name]:
-            if all(name in annotations[trait] for trait in TRAITS):
-                has_all_traits = True
-                annotation_name = name
-                break
-        
-        if not has_all_traits:
-            continue
-        
-        # Extract audio and features
-        audio_path = get_audio_path(media_path)
-        if audio_path is None:
-            continue
-        
-        features = extract_all_features(audio_path)
-        
-        # Clean up temp file
-        is_temp_file = audio_path != media_path
-        if is_temp_file:
-            try:
-                os.remove(audio_path)
-            except:
-                pass
-        
-        if features is None:
-            continue
-        
-        # Add target values
-        sample = features.copy()
-        for trait in TRAITS:
-            sample[f'target_{trait}'] = annotations[trait][annotation_name]
-        
-        data_samples.append(sample)
+    results = Parallel(n_jobs=n_jobs)(
+        delayed(process_single_file)(media_path, annotations) 
+        for media_path in tqdm(audio_files, desc=desc)
+    )
+    
+    data_samples = []
+    for res in results:
+        if res is not None:
+            features, annotation_name, _ = res
+            
+            # Add targets
+            sample = features.copy()
+            for trait in TRAITS:
+                sample[f'target_{trait}'] = annotations[trait][annotation_name]
+            
+            data_samples.append(sample)
     
     return pd.DataFrame(data_samples)
 
@@ -614,15 +730,21 @@ def main(use_cache=True, evaluate_test=False):
     # Get feature names
     feature_names = [col for col in df_train.columns if not col.startswith('target_')]
     print(f"[INFO] Using {len(feature_names)} features")
-    print(f"\n[INFO] Feature list:")
-    for i, feat in enumerate(feature_names, 1):
-        print(f"  {i:4d}. {feat}")
+    # print(f"\n[INFO] Feature list:")
+    # for i, feat in enumerate(feature_names, 1):
+    #     print(f"  {i:4d}. {feat}")
     
     # Train models
-    models, scalers, results = train_and_evaluate_models(df_train, df_val, feature_names)
-    
-    # Print summary
-    print_summary(results)
+    if args.k_fold and args.k_fold > 1:
+        # Combine train and val for CV
+        print(f"[INFO] Merging training and validation sets for {args.k_fold}-Fold CV...")
+        df_all = pd.concat([df_train, df_val], ignore_index=True)
+        models, scalers, cv_results = train_k_fold_cv(df_all, feature_names, k_folds=args.k_fold)
+        print_cv_summary(cv_results)
+    else:
+        # Standard training
+        models, scalers, results = train_and_evaluate_models(df_train, df_val, feature_names)
+        print_summary(results)
     
     # Save models
     save_pytorch_models(models, scalers)
@@ -647,6 +769,12 @@ if __name__ == "__main__":
         "--evaluate-test",
         action="store_true",
         help="After training, run evaluation on test split"
+    )
+    parser.add_argument(
+        "--k-fold",
+        type=int,
+        default=0,
+        help="Number of folds for Cross-Validation (e.g., 5 or 10). If set, merges train/val sets."
     )
     
     args = parser.parse_args()

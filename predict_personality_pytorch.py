@@ -9,14 +9,17 @@ import joblib
 import numpy as np
 import subprocess
 import os
+import argparse
+import sys
 
-from audio_feature_utils import (
-    MAX_AUDIO_LENGTH,
-    N_MFCC,
-    SAMPLE_RATE,
-    extract_all_features as shared_extract_all_features,
-    extract_formants,
-)
+# Import shared components
+from models import OptimizedPersonalityNet
+from audio_features import extract_all_features
+
+# Settings matching training
+SAMPLE_RATE = 16000
+N_MFCC = 16
+MAX_AUDIO_LENGTH = 15
 
 # Device selection with optimization
 def get_optimal_device():
@@ -33,12 +36,12 @@ def get_optimal_device():
     return torch.device('cpu')
 
 DEVICE = get_optimal_device()
-print(f"Using device: {DEVICE}")
 
 # Enable optimizations for CPU inference
 if DEVICE.type == 'cpu':
     torch.set_num_threads(4)  # Adjust based on your CPU
-    torch.backends.mkl.enabled = True if hasattr(torch.backends, 'mkl') else False
+    if hasattr(torch.backends, 'mkl'):
+        torch.backends.mkl.enabled = True
 
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
 TRAIT_NAMES = {
@@ -48,34 +51,6 @@ TRAIT_NAMES = {
     'agreeableness': 'Agreeableness',
     'neuroticism': 'Neuroticism'
 }
-
-
-class PersonalityNet(nn.Module):
-    """Neural network mirroring the training architecture."""
-
-    def __init__(self, input_size=53, hidden_sizes=[128, 64, 32], dropout=0.3):
-        super(PersonalityNet, self).__init__()
-
-        layers = []
-        prev_size = input_size
-
-        # Input normalization layer aligns with training checkpoints
-        layers.append(nn.BatchNorm1d(prev_size))
-
-        for hidden_size in hidden_sizes:
-            layers.append(nn.Linear(prev_size, hidden_size))
-            layers.append(nn.BatchNorm1d(hidden_size))
-            layers.append(nn.ReLU(inplace=True))
-            layers.append(nn.Dropout(dropout))
-            prev_size = hidden_size
-
-        layers.append(nn.Linear(prev_size, 1))
-        layers.append(nn.Sigmoid())
-
-        self.network = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.network(x).squeeze()
 
 
 def extract_audio_from_video(video_path, temp_audio_path='temp_prediction_audio.wav'):
@@ -101,22 +76,6 @@ def extract_audio_from_video(video_path, temp_audio_path='temp_prediction_audio.
         return None
 
 
-def extract_all_features(audio_path):
-    """Wrapper to preserve existing signature while using shared utilities."""
-
-    def _log_error(exc: Exception) -> None:
-        print(f"[ERROR] Feature extraction failed: {exc}")
-
-    return shared_extract_all_features(
-        audio_path,
-        sample_rate=SAMPLE_RATE,
-        n_mfcc=N_MFCC,
-        max_audio_length=MAX_AUDIO_LENGTH,
-        formant_extractor=extract_formants,
-        on_error=_log_error,
-    )
-
-
 def load_pytorch_model(model_path, scaler_path):
     """Load PyTorch model and scaler."""
     try:
@@ -124,7 +83,7 @@ def load_pytorch_model(model_path, scaler_path):
         checkpoint = torch.load(model_path, map_location=DEVICE)
         
         # Create model with saved parameters
-        model = PersonalityNet(
+        model = OptimizedPersonalityNet(
             input_size=checkpoint.get('input_size', 53),
             hidden_sizes=checkpoint.get('hidden_sizes', [128, 64, 32]),
             dropout=checkpoint.get('dropout', 0.3)
@@ -175,12 +134,14 @@ def predict_personality(video_path, model_dir='models_pytorch'):
     
     print("[INFO] Extracting audio features...")
     
-    # Extract features
+    # Extract features using optimized extractor
     features = extract_all_features(audio_path)
+    
     if features is None:
         print("[ERROR] Failed to extract features!")
         try:
-            os.remove(audio_path)
+            if not video_path.lower().endswith('.wav'):
+                os.remove(audio_path)
         except:
             pass
         return None
@@ -189,6 +150,16 @@ def predict_personality(video_path, model_dir='models_pytorch'):
     
     # Convert to array - ensure all values are scalars
     feature_values = []
+    # Ensure consistent order if features is a dict (Python 3.7+ preserves insertion order)
+    # Ideally we should use the same feature list order as training, but for now we assume
+    # the dictionary keys are consistent or we just take values if it's a flat list.
+    # audio_features.py returns a dictionary.
+    
+    # IMPORTANT: We need to ensure feature order matches training.
+    # Since we don't have the feature name list here easily without loading training data,
+    # we rely on the fact that audio_features.py returns them in a deterministic order
+    # and the scaler expects that same order.
+    
     for v in features.values():
         if isinstance(v, (list, np.ndarray)):
             feature_values.append(float(v[0]) if len(v) > 0 else 0.0)
@@ -215,7 +186,12 @@ def predict_personality(video_path, model_dir='models_pytorch'):
                 continue
             
             # Normalize and predict
-            features_scaled = scaler.transform(features_array)
+            try:
+                features_scaled = scaler.transform(features_array)
+            except ValueError as e:
+                print(f"[ERROR] Feature mismatch for {trait}. Model expects {scaler.n_features_in_} features, got {features_array.shape[1]}.")
+                continue
+
             features_tensor = torch.FloatTensor(features_scaled).to(DEVICE)
             
             with torch.no_grad():
@@ -266,69 +242,31 @@ def print_results(predictions):
     print(f"{'=' * 70}")
     print(f"Scores range from 0.0 to 1.0 (higher = stronger trait)")
     print(f"Powered by PyTorch neural networks with {DEVICE} acceleration")
-    print(f"\nHighest trait: {TRAIT_NAMES[sorted_predictions[0][0]]} ({sorted_predictions[0][1]:.3f})")
-    print(f"Lowest trait:  {TRAIT_NAMES[sorted_predictions[-1][0]]} ({sorted_predictions[-1][1]:.3f})")
+    if sorted_predictions:
+        print(f"\nHighest trait: {TRAIT_NAMES[sorted_predictions[0][0]]} ({sorted_predictions[0][1]:.3f})")
+        print(f"Lowest trait:  {TRAIT_NAMES[sorted_predictions[-1][0]]} ({sorted_predictions[-1][1]:.3f})")
     print(f"{'=' * 70}\n")
-
-
-def predict_batch(video_paths, model_dir='models_pytorch'):
-    """Predict personality traits for multiple videos."""
-    results = {}
-    
-    print(f"\n{'=' * 70}")
-    print(f"BATCH PYTORCH PERSONALITY PREDICTION")
-    print(f"{'=' * 70}")
-    print(f"Processing {len(video_paths)} videos...")
-    print(f"Device: {DEVICE}\n")
-    
-    for i, video_path in enumerate(video_paths, 1):
-        print(f"[{i}/{len(video_paths)}] Processing: {os.path.basename(video_path)}")
-        predictions = predict_personality(video_path, model_dir)
-        
-        if predictions:
-            results[video_path] = predictions
-            print(f"✓ Success")
-        else:
-            print(f"✗ Failed")
-        print("-" * 50)
-    
-    return results
 
 
 def main():
     """Main prediction interface."""
-    import sys
+    parser = argparse.ArgumentParser(description="Predict personality from video/audio using PyTorch models")
+    parser.add_argument("input_file", help="Path to input video (.mp4) or audio (.wav) file")
+    parser.add_argument("--model-dir", default="models_pytorch", help="Directory containing trained models")
     
-    if len(sys.argv) < 2:
-        print("\nUSAGE:")
-        print("  python predict_personality_pytorch.py <path_to_video.mp4>")
-        print("  python predict_personality_pytorch.py <path_to_video.mp4> --model-dir <pytorch_model_directory>")
-        print("\nEXAMPLE:")
-        print("  python predict_personality_pytorch.py ../testing/_01AyUz9J9I.001.wav")
-        print("  python predict_personality_pytorch.py video.mp4 --model-dir models_pytorch")
-        print("\nNOTE:")
-        print("  Make sure to train PyTorch models first using train_model_pytorch.py")
-        print()
+    args = parser.parse_args()
+    
+    if not os.path.exists(args.input_file):
+        print(f"\n[ERROR] Input file not found: {args.input_file}\n")
         return
     
-    video_path = sys.argv[1]
-    model_dir = 'models_pytorch'
-    
-    # Parse optional model directory
-    if len(sys.argv) >= 4 and sys.argv[2] == '--model-dir':
-        model_dir = sys.argv[3]
-    
-    if not os.path.exists(video_path):
-        print(f"\n[ERROR] Video file not found: {video_path}\n")
-        return
-    
-    if not os.path.exists(model_dir):
-        print(f"\n[ERROR] Model directory not found: {model_dir}")
-        print("Train PyTorch models first using: python train_model_pytorch.py\n")
+    if not os.path.exists(args.model_dir):
+        print(f"\n[ERROR] Model directory not found: {args.model_dir}")
+        print("Train PyTorch models first using: python train_model_pytorch_optimized.py\n")
         return
     
     # Make prediction
-    predictions = predict_personality(video_path, model_dir)
+    predictions = predict_personality(args.input_file, args.model_dir)
     
     # Print results
     if predictions:

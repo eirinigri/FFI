@@ -8,6 +8,10 @@ from torch.utils.data import DataLoader, TensorDataset
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import time
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pandas as pd
+import os
 
 # Device should be passed in from main script
 
@@ -106,3 +110,85 @@ def evaluate_model(model, X, y, DEVICE):
     rmse = np.sqrt(mean_squared_error(y_clean, predictions_clean))
     r2 = r2_score(y_clean, predictions_clean)
     return predictions, mae, rmse, r2
+
+
+def plot_training_history(train_losses, val_losses, trait_name, save_dir):
+    """Plot and save training history."""
+    plt.figure(figsize=(10, 6))
+    plt.plot(train_losses, label='Train Loss')
+    plt.plot(val_losses, label='Val Loss')
+    plt.title(f'Training History - {trait_name}')
+    plt.xlabel('Epoch')
+    plt.ylabel('Loss (MSE)')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f'loss_{trait_name.replace(" ", "_").replace("(", "").replace(")", "")}.png'
+    plt.savefig(os.path.join(save_dir, filename))
+    plt.close()
+
+
+def plot_predictions(y_true, y_pred, trait_name, save_dir):
+    """Plot and save predicted vs actual scatter plot."""
+    plt.figure(figsize=(10, 6))
+    
+    # Scatter plot
+    sns.scatterplot(x=y_true, y=y_pred, alpha=0.6)
+    
+    # Ideal line (x=y)
+    min_val = min(y_true.min(), y_pred.min())
+    max_val = max(y_true.max(), y_pred.max())
+    plt.plot([min_val, max_val], [min_val, max_val], 'r--', label='Ideal Prediction')
+    
+    plt.title(f'Predictions vs Actual - {trait_name}')
+    plt.xlabel('Actual Score')
+    plt.ylabel('Predicted Score')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f'scatter_{trait_name.replace(" ", "_").replace("(", "").replace(")", "")}.png'
+    plt.savefig(os.path.join(save_dir, filename))
+    plt.close()
+
+
+def save_results_csv(y_true, y_pred, trait_name, save_dir):
+    """Save predictions and actuals to CSV."""
+    df = pd.DataFrame({
+        'Actual': y_true,
+        'Predicted': y_pred
+    })
+    
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f'results_{trait_name.replace(" ", "_").replace("(", "").replace(")", "")}.csv'
+    df.to_csv(os.path.join(save_dir, filename), index=False)
+
+
+def plot_correlation_matrix(df, traits, save_dir, title="Trait Correlations"):
+    """Plot correlation matrix for personality traits."""
+    # Extract trait columns
+    trait_cols = [f'target_{trait}' for trait in traits]
+    trait_data = df[trait_cols]
+    
+    # Rename columns for readability
+    trait_names = ['Openness', 'Conscientiousness', 'Extraversion', 'Agreeableness', 'Neuroticism']
+    trait_data.columns = trait_names
+    
+    # Calculate correlation
+    corr = trait_data.corr()
+    
+    # Plot
+    plt.figure(figsize=(10, 8))
+    sns.heatmap(corr, annot=True, cmap='coolwarm', center=0, 
+                square=True, linewidths=1, cbar_kws={"shrink": 0.8},
+                vmin=-1, vmax=1, fmt='.3f')
+    plt.title(title)
+    plt.tight_layout()
+    
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f'correlation_{title.replace(" ", "_").lower()}.png'
+    plt.savefig(os.path.join(save_dir, filename))
+    plt.close()
+
+
