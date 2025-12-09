@@ -4,5 +4,9 @@ validation/
 testing/
 feature_cache/
 
+# Exceptions: Track annotation files
+!training/*.pkl
+!validation/*.pkl
+
 # Ignore common local artifacts
 .DS_Store
