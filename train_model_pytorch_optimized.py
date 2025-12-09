@@ -33,11 +33,14 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, r
 from sklearn.model_selection import KFold
 
 # Settings
-TRAIN_DIR = 'FFI/training'
-VAL_DIR = 'FFI/validation'
-TEST_DIR = 'FFI/testing'
-CACHE_DIR = 'FFI/feature_cache'
-RESULTS_DIR = 'FFI/results'
+# Settings
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TRAIN_DIR = os.path.join(BASE_DIR, 'training')
+VAL_DIR = os.path.join(BASE_DIR, 'validation')
+TEST_DIR = os.path.join(BASE_DIR, 'testing')
+CACHE_DIR = os.path.join(BASE_DIR, 'feature_cache')
+RESULTS_DIR = os.path.join(BASE_DIR, 'results')
+SPECTROGRAM_DIR = os.path.join(BASE_DIR, 'spectrograms')
 
 # Audio settings
 SAMPLE_RATE = 16000
@@ -276,7 +279,7 @@ def extract_features_with_cache(audio_files, annotations, desc="Processing", cac
     
     return pd.DataFrame(data_samples)
 
-def train_and_evaluate_hybrid_model(df_train, df_val, train_audio, val_audio, train_annotations, val_annotations, feature_names):
+def train_and_evaluate_hybrid_model(df_train, df_val, train_audio, val_audio, train_annotations, val_annotations, feature_names, spectrogram_dir=None):
     """Train Single Hybrid Model for all traits."""
     print("\n" + "=" * 70)
     print("HYBRID MODEL TRAINING (ResNet + MLP)")
@@ -296,12 +299,16 @@ def train_and_evaluate_hybrid_model(df_train, df_val, train_audio, val_audio, tr
     
     # 2. Create Hybrid Datasets
     print("[INFO] Creating Hybrid Datasets (Spectrograms + Features)...")
+    if spectrogram_dir and os.path.exists(spectrogram_dir):
+        print(f"[INFO] Using pre-computed spectrograms from {spectrogram_dir}")
+    
     train_dataset = HybridDataset(
         audio_files=train_audio, 
         annotations=train_annotations, 
         feature_df=df_train, 
         feature_names=feature_names,
-        augment=True # Augment training data
+        augment=True, # Augment training data
+        spectrogram_dir=spectrogram_dir
     )
     
     val_dataset = HybridDataset(
@@ -309,7 +316,8 @@ def train_and_evaluate_hybrid_model(df_train, df_val, train_audio, val_audio, tr
         annotations=val_annotations, 
         feature_df=df_val, 
         feature_names=feature_names,
-        augment=False
+        augment=False,
+        spectrogram_dir=spectrogram_dir
     )
     
     # 3. Train Model (Multi-task)
@@ -472,7 +480,8 @@ def main(use_cache=True, evaluate_test=False, debug=False):
     # Train Hybrid Model
     model, scaler, results = train_and_evaluate_hybrid_model(
         df_train, df_val, train_audio, val_audio, 
-        train_annotations, val_annotations, feature_names
+        train_annotations, val_annotations, feature_names,
+        spectrogram_dir=SPECTROGRAM_DIR
     )
     
     # Save model
