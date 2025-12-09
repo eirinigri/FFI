@@ -34,13 +34,13 @@ from sklearn.model_selection import KFold
 
 # Settings
 # Settings
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TRAIN_DIR = os.path.join(BASE_DIR, 'training')
-VAL_DIR = os.path.join(BASE_DIR, 'validation')
-TEST_DIR = os.path.join(BASE_DIR, 'testing')
-CACHE_DIR = os.path.join(BASE_DIR, 'feature_cache')
-RESULTS_DIR = os.path.join(BASE_DIR, 'results')
-SPECTROGRAM_DIR = os.path.join(BASE_DIR, 'spectrograms')
+# BASE_DIR will be set in main() based on args or default
+TRAIN_DIR = None
+VAL_DIR = None
+TEST_DIR = None
+CACHE_DIR = None
+RESULTS_DIR = None
+SPECTROGRAM_DIR = None
 
 # Audio settings
 SAMPLE_RATE = 16000
@@ -419,9 +419,22 @@ def save_hybrid_model(model, scaler, save_dir='models_hybrid'):
     
     print(f"\n[OK] Hybrid model saved to '{save_dir}/' directory")
 
-def main(use_cache=True, evaluate_test=False, debug=False):
+def main(use_cache=True, evaluate_test=False, debug=False, data_dir=None):
     """Main training pipeline."""
-    global N_SAMPLES_TRAIN, N_SAMPLES_VAL, EPOCHS
+    global N_SAMPLES_TRAIN, N_SAMPLES_VAL, EPOCHS, TRAIN_DIR, VAL_DIR, TEST_DIR, CACHE_DIR, RESULTS_DIR, SPECTROGRAM_DIR
+    
+    # Set paths based on data_dir
+    if data_dir is None:
+        data_dir = os.path.dirname(os.path.abspath(__file__))
+    
+    print(f"[INFO] Using data directory: {data_dir}")
+    
+    TRAIN_DIR = os.path.join(data_dir, 'training')
+    VAL_DIR = os.path.join(data_dir, 'validation')
+    TEST_DIR = os.path.join(data_dir, 'testing')
+    CACHE_DIR = os.path.join(data_dir, 'feature_cache')
+    RESULTS_DIR = os.path.join(data_dir, 'results')
+    SPECTROGRAM_DIR = os.path.join(data_dir, 'spectrograms')
     
     if debug:
         print("[DEBUG] Running in debug mode with small dataset and 1 epoch")
@@ -509,6 +522,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Run in debug mode (small dataset, 1 epoch)"
     )
+    parser.add_argument(
+        "--data_dir",
+        type=str,
+        default=None,
+        help="Path to the directory containing training/validation folders"
+    )
     
     args = parser.parse_args()
-    main(use_cache=not args.no_cache, evaluate_test=args.evaluate_test, debug=args.debug)
+    main(use_cache=not args.no_cache, evaluate_test=args.evaluate_test, debug=args.debug, data_dir=args.data_dir)
