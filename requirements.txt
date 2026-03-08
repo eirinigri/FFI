@@ -1,11 +1,7 @@
-torch
+opensmile
+catboost
 pandas
 numpy
-librosa
+scikit-learn
 tqdm
 joblib
-scikit-learn
-matplotlib
-seaborn
-praat-parselmouth
-scipy

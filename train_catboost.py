@@ -1,0 +1,468 @@
+"""
+CatBoost Training Script for Personality Recognition
+Trains 5 separate CatBoost regression models (one per trait).
+"""
+
+import os
+import argparse
+import pandas as pd
+import numpy as np
+from catboost import CatBoostRegressor, Pool
+from sklearn.model_selection import KFold
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
+import matplotlib.pyplot as plt
+import seaborn as sns
+import joblib
+
+# Personality traits
+TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
+
+
+def concordance_correlation_coefficient(y_true, y_pred):
+    """Calculate Concordance Correlation Coefficient (CCC)."""
+    mean_true = np.mean(y_true)
+    mean_pred = np.mean(y_pred)
+    var_true = np.var(y_true)
+    var_pred = np.var(y_pred)
+    std_true = np.std(y_true)
+    std_pred = np.std(y_pred)
+    
+    covariance = np.mean((y_true - mean_true) * (y_pred - mean_pred))
+    rho = covariance / (std_true * std_pred + 1e-8)
+    
+    numerator = 2 * rho * std_true * std_pred
+    denominator = var_true + var_pred + (mean_true - mean_pred)**2
+    
+    return numerator / (denominator + 1e-8)
+
+
+def plot_scatter_ccc(y_true, y_pred, trait_name, ccc, output_dir):
+    """Generate scatter plot showing predicted vs actual values with CCC annotation."""
+    plt.figure(figsize=(8, 6))
+    
+    # Scatter plot
+    plt.scatter(y_true, y_pred, alpha=0.5, edgecolors='none', s=20)
+    
+    # Perfect prediction line
+    min_val = min(min(y_true), min(y_pred))
+    max_val = max(max(y_true), max(y_pred))
+    plt.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='Perfect Prediction')
+    
+    # Regression line
+    z = np.polyfit(y_true, y_pred, 1)
+    p = np.poly1d(z)
+    x_line = np.linspace(min_val, max_val, 100)
+    plt.plot(x_line, p(x_line), 'b-', linewidth=2, label=f'Regression (slope={z[0]:.2f})')
+    
+    plt.xlabel('Actual', fontsize=12)
+    plt.ylabel('Predicted', fontsize=12)
+    plt.title(f'{trait_name.capitalize()} - CCC: {ccc:.3f}', fontsize=14)
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    
+    # Save
+    plot_path = os.path.join(output_dir, f'scatter_{trait_name}.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+def plot_correlation_matrix(df, traits, output_dir):
+    """Plot correlation matrix between predicted traits."""
+    plt.figure(figsize=(10, 8))
+    
+    # Get target columns
+    target_cols = [f'target_{t}' for t in traits]
+    corr_matrix = df[target_cols].corr()
+    
+    # Rename for cleaner labels
+    corr_matrix.columns = [t.capitalize() for t in traits]
+    corr_matrix.index = [t.capitalize() for t in traits]
+    
+    sns.heatmap(corr_matrix, annot=True, cmap='RdBu_r', center=0, 
+                vmin=-1, vmax=1, square=True, fmt='.2f')
+    plt.title('Correlation Matrix Between Personality Traits', fontsize=14)
+    plt.tight_layout()
+    
+    plot_path = os.path.join(output_dir, 'correlation_matrix.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+def plot_feature_importance(model, feature_names, trait_name, output_dir, top_n=20):
+    """Plot top N feature importances for a trait."""
+    plt.figure(figsize=(10, 8))
+    
+    importance = model.get_feature_importance()
+    indices = np.argsort(importance)[-top_n:]
+    
+    plt.barh(range(len(indices)), importance[indices], align='center')
+    plt.yticks(range(len(indices)), [feature_names[i] for i in indices])
+    plt.xlabel('Feature Importance')
+    plt.title(f'Top {top_n} Features for {trait_name.capitalize()}')
+    plt.tight_layout()
+    
+    plot_path = os.path.join(output_dir, f'feature_importance_{trait_name}.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+
+
+
+def plot_residuals(y_true_dict, y_pred_dict, traits, output_dir):
+    """Plot residual distributions for all traits."""
+    fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+    axes = axes.flatten()
+    
+    for idx, trait in enumerate(traits):
+        residuals = y_true_dict[trait] - y_pred_dict[trait]
+        
+        axes[idx].hist(residuals, bins=30, edgecolor='black', alpha=0.7)
+        axes[idx].axvline(x=0, color='r', linestyle='--', linewidth=2)
+        axes[idx].set_title(f'{trait.capitalize()} (μ={np.mean(residuals):.3f})')
+        axes[idx].set_xlabel('Residual (Actual - Predicted)')
+        axes[idx].set_ylabel('Frequency')
+    
+    axes[-1].axis('off')
+    plt.suptitle('Residual Distributions', fontsize=14)
+    plt.tight_layout()
+    
+    plot_path = os.path.join(output_dir, 'residual_distributions.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+def plot_trait_distributions(df, traits, output_dir):
+    """Plot box plots for trait score distributions."""
+    plt.figure(figsize=(12, 6))
+    
+    data = [df[f'target_{t}'].values for t in traits]
+    labels = [t.capitalize() for t in traits]
+    
+    bp = plt.boxplot(data, labels=labels, patch_artist=True)
+    
+    colors = ['#ff9999', '#66b3ff', '#99ff99', '#ffcc99', '#ff99cc']
+    for patch, color in zip(bp['boxes'], colors):
+        patch.set_facecolor(color)
+    
+    plt.ylabel('Score')
+    plt.title('Personality Trait Score Distributions')
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    
+    plot_path = os.path.join(output_dir, 'trait_distributions.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+def plot_cv_results(cv_results, output_dir):
+    """Plot cross-validation results for each trait."""
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    
+    traits = list(cv_results.keys())
+    
+    # CCC per fold
+    ax1 = axes[0]
+    for trait in traits:
+        ax1.plot(range(1, len(cv_results[trait]['ccc']) + 1), cv_results[trait]['ccc'], 
+                 marker='o', label=trait.capitalize())
+    ax1.set_xlabel('Fold')
+    ax1.set_ylabel('CCC')
+    ax1.set_title('CCC Across Cross-Validation Folds')
+    ax1.legend()
+    ax1.grid(True, alpha=0.3)
+    
+    # Average metrics bar chart (CCC and RMSE)
+    ax2 = axes[1]
+    x = np.arange(len(traits))
+    width = 0.35
+    
+    avg_ccc = [np.mean(cv_results[t]['ccc']) for t in traits]
+    avg_rmse = [np.mean(cv_results[t]['rmse']) for t in traits]
+    
+    ax2.bar(x - width/2, avg_ccc, width, label='CCC', color='steelblue')
+    ax2.bar(x + width/2, avg_rmse, width, label='RMSE', color='coral')
+    ax2.set_ylabel('Score')
+    ax2.set_title('Average CV Metrics per Trait')
+    ax2.set_xticks(x)
+    ax2.set_xticklabels([t.capitalize() for t in traits])
+    ax2.legend()
+    ax2.grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plot_path = os.path.join(output_dir, 'cv_results.png')
+    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    plt.close()
+    return plot_path
+
+
+def train_catboost_model(X_train, y_train, X_val, y_val, trait_name, model_dir):
+    """Train a CatBoost model for a single trait."""
+    print(f"\n[INFO] Training model for {trait_name}...")
+    
+    model = CatBoostRegressor(
+        iterations=1000,
+        learning_rate=0.05,
+        depth=6,
+        loss_function='RMSE',
+        early_stopping_rounds=50,
+        verbose=100,
+        random_seed=42
+    )
+    
+    train_pool = Pool(X_train, y_train)
+    val_pool = Pool(X_val, y_val)
+    
+    model.fit(train_pool, eval_set=val_pool, use_best_model=True)
+    
+    # Evaluate
+    y_pred = model.predict(X_val)
+    
+    mae = mean_absolute_error(y_val, y_pred)
+    rmse = np.sqrt(mean_squared_error(y_val, y_pred))
+    r2 = r2_score(y_val, y_pred)
+    ccc = concordance_correlation_coefficient(y_val, y_pred)
+    
+    print(f"  MAE: {mae:.4f} | RMSE: {rmse:.4f} | R²: {r2:.4f} | CCC: {ccc:.4f}")
+    
+    # Save model
+    model_path = os.path.join(model_dir, f'catboost_{trait_name}.cbm')
+    model.save_model(model_path)
+    print(f"  Saved model to {model_path}")
+    
+    return {
+        'trait': trait_name,
+        'mae': mae,
+        'rmse': rmse,
+        'r2': r2,
+        'ccc': ccc
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Train CatBoost models for personality recognition")
+    parser.add_argument("--features", type=str, default="features.csv", help="Path to extracted features CSV")
+    parser.add_argument("--model_dir", type=str, default="models", help="Directory to save trained models")
+    parser.add_argument("--cv_folds", type=int, default=5, help="Number of cross-validation folds (0 to disable)")
+    args = parser.parse_args()
+    
+    print("=" * 70)
+    print("CATBOOST PERSONALITY RECOGNITION TRAINING (REGRESSION)")
+    print("=" * 70)
+    
+    # Load features
+    print(f"[INFO] Loading features from {args.features}...")
+    try:
+        if not os.path.exists(args.features):
+            raise FileNotFoundError(f"Features file not found: {args.features}")
+            
+        df = pd.read_csv(args.features)
+        
+        # Validate required columns
+        required_cols = ['split', 'file'] + [f'target_{t}' for t in TRAITS]
+        missing_cols = [c for c in required_cols if c not in df.columns]
+        if missing_cols:
+            raise ValueError(f"Missing required columns in CSV: {missing_cols}")
+            
+    except Exception as e:
+        print(f"[ERROR] Failed to load/validate features: {e}")
+        return
+    
+    # Split into train/val/test
+    df_train = df[df['split'] == 'training']
+    df_val = df[df['split'] == 'validation']
+    df_test = df[df['split'] == 'testing'] if 'testing' in df['split'].values else None
+    
+    print(f"[INFO] Training samples: {len(df_train)}")
+    print(f"[INFO] Validation samples: {len(df_val)}")
+    if df_test is not None:
+        print(f"[INFO] Testing samples: {len(df_test)}")
+    
+    # Get feature columns (exclude metadata and targets)
+    feature_cols = [c for c in df.columns if not c.startswith('target_') and c not in ['file', 'split']]
+    print(f"[INFO] Using {len(feature_cols)} features")
+    
+    # Prepare data
+    X_train = df_train[feature_cols].values
+    X_val = df_val[feature_cols].values
+    X_test = df_test[feature_cols].values if df_test is not None else None
+    
+    # Create directories
+    os.makedirs(args.model_dir, exist_ok=True)
+    plots_dir = os.path.join(args.model_dir, 'plots')
+    os.makedirs(plots_dir, exist_ok=True)
+    
+    # =========================================================================
+    # CROSS-VALIDATION (if enabled)
+    # =========================================================================
+    cv_results = {trait: {'ccc': [], 'rmse': []} for trait in TRAITS}
+    
+    if args.cv_folds > 0:
+        print(f"\n{'='*70}")
+        print(f"{args.cv_folds}-FOLD CROSS-VALIDATION")
+        print("=" * 70)
+        
+        # Combine train + val for CV
+        df_cv = pd.concat([df_train, df_val], ignore_index=True)
+        X_cv = df_cv[feature_cols].values
+        
+        kf = KFold(n_splits=args.cv_folds, shuffle=True, random_state=42)
+        
+        for fold, (train_idx, val_idx) in enumerate(kf.split(X_cv), 1):
+            print(f"\n--- Fold {fold}/{args.cv_folds} ---")
+            
+            X_fold_train, X_fold_val = X_cv[train_idx], X_cv[val_idx]
+            
+            for trait in TRAITS:
+                y_all = df_cv[f'target_{trait}'].values
+                y_fold_train, y_fold_val = y_all[train_idx], y_all[val_idx]
+                
+                model = CatBoostRegressor(
+                    iterations=500,
+                    learning_rate=0.05,
+                    depth=6,
+                    loss_function='RMSE',
+                    early_stopping_rounds=30,
+                    verbose=0,
+                    random_seed=42
+                )
+                
+                model.fit(Pool(X_fold_train, y_fold_train), 
+                         eval_set=Pool(X_fold_val, y_fold_val), 
+                         use_best_model=True)
+                
+                y_pred = model.predict(X_fold_val)
+                
+                ccc = concordance_correlation_coefficient(y_fold_val, y_pred)
+                rmse = np.sqrt(mean_squared_error(y_fold_val, y_pred))
+                
+                cv_results[trait]['ccc'].append(ccc)
+                cv_results[trait]['rmse'].append(rmse)
+            
+            print(f"  Fold {fold} complete")
+        
+        # CV Summary
+        print(f"\n{'='*70}")
+        print("CROSS-VALIDATION SUMMARY")
+        print("=" * 70)
+        print(f"{'Trait':<20} {'Avg CCC':>10} {'Std CCC':>10} {'Avg RMSE':>10}")
+        print("-" * 60)
+        for trait in TRAITS:
+            avg_ccc = np.mean(cv_results[trait]['ccc'])
+            std_ccc = np.std(cv_results[trait]['ccc'])
+            avg_rmse = np.mean(cv_results[trait]['rmse'])
+            print(f"{trait:<20} {avg_ccc:>10.4f} {std_ccc:>10.4f} {avg_rmse:>10.4f}")
+        
+        # Plot CV results
+        plot_cv_results(cv_results, plots_dir)
+        print(f"\n  Saved: {plots_dir}/cv_results.png")
+    
+    # =========================================================================
+    # FINAL MODEL TRAINING
+    # =========================================================================
+    print(f"\n{'='*70}")
+    print("TRAINING FINAL MODELS")
+    print("=" * 70)
+    
+    results = []
+    models = {}
+    y_true_dict = {}
+    y_pred_dict = {}
+    
+    for trait in TRAITS:
+        y_train = df_train[f'target_{trait}'].values
+        y_val = df_val[f'target_{trait}'].values
+        
+        result = train_catboost_model(X_train, y_train, X_val, y_val, trait, args.model_dir)
+        results.append(result)
+        
+        # Load model for later evaluation
+        model = CatBoostRegressor()
+        model.load_model(os.path.join(args.model_dir, f'catboost_{trait}.cbm'))
+        models[trait] = model
+        
+        # Store predictions for plots
+        y_true_dict[trait] = y_val
+        y_pred_dict[trait] = model.predict(X_val)
+    
+    # Regression Summary
+    print("\n" + "=" * 70)
+    print("REGRESSION METRICS (Validation Set)")
+    print("=" * 70)
+    results_df = pd.DataFrame(results)
+    print(results_df.to_string(index=False))
+    print(f"\n[SUMMARY] Average CCC: {results_df['ccc'].mean():.4f}")
+    
+
+    
+    # =========================================================================
+    # GENERATE ALL VISUALIZATIONS
+    # =========================================================================
+    print("\n" + "=" * 70)
+    print("GENERATING VISUALIZATIONS")
+    print("=" * 70)
+    
+    # 1. Scatter plots (CCC)
+    print("\n[1/6] Scatter Plots (Predicted vs Actual)...")
+    fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+    axes = axes.flatten()
+    
+    for idx, trait in enumerate(TRAITS):
+        y_true = y_true_dict[trait]
+        y_pred = y_pred_dict[trait]
+        ccc = concordance_correlation_coefficient(y_true, y_pred)
+        
+        plot_scatter_ccc(y_true, y_pred, trait, ccc, plots_dir)
+        
+        ax = axes[idx]
+        ax.scatter(y_true, y_pred, alpha=0.5, s=15)
+        min_val, max_val = min(y_true.min(), y_pred.min()), max(y_true.max(), y_pred.max())
+        ax.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=1.5)
+        ax.set_xlabel('Actual')
+        ax.set_ylabel('Predicted')
+        ax.set_title(f'{trait.capitalize()} (CCC: {ccc:.3f})')
+        ax.grid(True, alpha=0.3)
+    
+    axes[-1].axis('off')
+    plt.tight_layout()
+    plt.savefig(os.path.join(plots_dir, 'scatter_all_traits.png'), dpi=150, bbox_inches='tight')
+    plt.close()
+    print(f"  Saved: scatter_all_traits.png and individual scatter plots")
+    
+    # 2. Correlation Matrix
+    print("[2/6] Correlation Matrix...")
+    plot_correlation_matrix(df, TRAITS, plots_dir)
+    print("  Saved: correlation_matrix.png")
+    
+    # 3. Feature Importance
+    print("[3/6] Feature Importance (Top 20 per trait)...")
+    for trait in TRAITS:
+        plot_feature_importance(models[trait], feature_cols, trait, plots_dir)
+    print("  Saved: feature_importance_*.png")
+    
+
+    
+    # 5. Residual Distributions
+    print("[4/5] Residual Distributions...")
+    plot_residuals(y_true_dict, y_pred_dict, TRAITS, plots_dir)
+    print("  Saved: residual_distributions.png")
+    
+    # 6. Trait Distribution Box Plots
+    print("[5/5] Trait Score Distributions...")
+    plot_trait_distributions(df, TRAITS, plots_dir)
+    print("  Saved: trait_distributions.png")
+    
+    # Save results
+    results_path = os.path.join(args.model_dir, 'training_results.csv')
+    results_df.to_csv(results_path, index=False)
+    print(f"\n[OK] Results saved to {results_path}")
+    print(f"[OK] All plots saved to {plots_dir}/")
+
+
+if __name__ == "__main__":
+    main()
