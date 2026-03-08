@@ -13,8 +13,13 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, a
 import matplotlib.pyplot as plt
 import seaborn as sns
 import joblib
-from conformal import (run_conformal_calibration, evaluate_conformal_on_test,
-                       DEFAULT_ALPHA)
+from conformal import (
+    run_conformal_calibration, evaluate_conformal_on_test,
+    run_adaptive_calibration, evaluate_adaptive_on_test,
+    get_catboost_virtual_uncertainty, train_residual_model,
+    get_residual_model_uncertainty, plot_method_comparison,
+    DEFAULT_ALPHA,
+)
 
 # Personality traits
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -427,6 +432,116 @@ def main():
         eval_path = os.path.join(args.model_dir, 'conformal_evaluation.csv')
         eval_df.to_csv(eval_path, index=False)
         print(f"[OK] Conformal evaluation saved to {eval_path}")
+
+    # =========================================================================
+    # CONFORMAL PREDICTION — PHASE 2 (adaptive-width intervals)
+    # =========================================================================
+    # Option A: Virtual-ensemble uncertainty (zero extra training)
+    print("\n[INFO] Computing virtual-ensemble uncertainty estimates...")
+    unc_val_ve = {}
+    unc_test_ve = {}
+    for trait in TRAITS:
+        unc_val_ve[trait] = get_catboost_virtual_uncertainty(models[trait], X_val)
+        if X_test is not None:
+            unc_test_ve[trait] = get_catboost_virtual_uncertainty(
+                models[trait], X_test
+            )
+
+    # Option B: Learned residual model uncertainty
+    print("[INFO] Training residual models for learned uncertainty...")
+    residual_models = {}
+    unc_val_res = {}
+    unc_test_res = {}
+    for trait in TRAITS:
+        y_train_trait = df_train[f'target_{trait}'].values
+        y_pred_train_trait = models[trait].predict(X_train)
+        res_model = train_residual_model(
+            X_train, y_train_trait, y_pred_train_trait,
+            X_val, y_true_dict[trait], y_pred_dict[trait],
+            trait, args.model_dir
+        )
+        residual_models[trait] = res_model
+        unc_val_res[trait] = get_residual_model_uncertainty(res_model, X_val)
+        if X_test is not None:
+            unc_test_res[trait] = get_residual_model_uncertainty(
+                res_model, X_test
+            )
+
+    # Pick the better uncertainty source: try both, compare on validation
+    # We calibrate with both and keep the one that yields narrower intervals
+    # while maintaining coverage.
+    from conformal import calibrate_adaptive, predict_adaptive_interval
+    from conformal import empirical_coverage, mean_interval_width
+
+    print("\n[INFO] Selecting best uncertainty source per trait...")
+    best_unc_val = {}
+    best_unc_test = {}
+    best_source = {}
+    for trait in TRAITS:
+        y_t = np.asarray(y_true_dict[trait])
+        y_p = np.asarray(y_pred_dict[trait])
+
+        # Virtual-ensemble variant
+        cal_ve = calibrate_adaptive(y_t, y_p, unc_val_ve[trait], DEFAULT_ALPHA)
+        lo_ve, hi_ve = predict_adaptive_interval(
+            y_p, cal_ve['q_hat'], unc_val_ve[trait]
+        )
+        w_ve = mean_interval_width(lo_ve, hi_ve)
+        c_ve = empirical_coverage(y_t, lo_ve, hi_ve)
+
+        # Residual-model variant
+        cal_res = calibrate_adaptive(y_t, y_p, unc_val_res[trait], DEFAULT_ALPHA)
+        lo_res, hi_res = predict_adaptive_interval(
+            y_p, cal_res['q_hat'], unc_val_res[trait]
+        )
+        w_res = mean_interval_width(lo_res, hi_res)
+        c_res = empirical_coverage(y_t, lo_res, hi_res)
+
+        # Prefer the narrower one (both guarantee marginal coverage by design)
+        if w_res <= w_ve:
+            best_unc_val[trait] = unc_val_res[trait]
+            best_unc_test[trait] = unc_test_res.get(trait)
+            best_source[trait] = 'residual'
+        else:
+            best_unc_val[trait] = unc_val_ve[trait]
+            best_unc_test[trait] = unc_test_ve.get(trait)
+            best_source[trait] = 'virtual_ensemble'
+
+        print(f"  {trait}: VE width={w_ve:.4f} cov={c_ve:.4f} | "
+              f"Residual width={w_res:.4f} cov={c_res:.4f} → {best_source[trait]}")
+
+    # Run adaptive calibration with the selected uncertainty
+    adaptive_config = run_adaptive_calibration(
+        y_true_dict, y_pred_dict, best_unc_val, TRAITS,
+        alpha=DEFAULT_ALPHA, model_dir=args.model_dir
+    )
+
+    # Evaluate adaptive on test set
+    adaptive_eval_results = []
+    if df_test is not None and all(v is not None for v in best_unc_test.values()):
+        adaptive_eval_results = evaluate_adaptive_on_test(
+            y_true_test, y_pred_test, best_unc_test, TRAITS,
+            adaptive_config, model_dir=args.model_dir
+        )
+
+        # Merge Phase 1 + Phase 2 evaluation results and save
+        all_eval = eval_results + adaptive_eval_results
+        all_eval_df = pd.DataFrame(all_eval)
+        eval_path = os.path.join(args.model_dir, 'conformal_evaluation.csv')
+        all_eval_df.to_csv(eval_path, index=False)
+        print(f"[OK] Combined conformal evaluation saved to {eval_path}")
+
+        # Method comparison plot
+        comparison_data = {}
+        for trait in TRAITS:
+            const_row = [r for r in eval_results if r['trait'] == trait][0]
+            adapt_row = [r for r in adaptive_eval_results
+                         if r['trait'] == trait][0]
+            comparison_data[trait] = {
+                'constant': const_row,
+                'adaptive': adapt_row,
+            }
+        plot_method_comparison(comparison_data, plots_dir)
 
     # =========================================================================
     # GENERATE ALL VISUALIZATIONS

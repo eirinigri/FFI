@@ -2,13 +2,19 @@
 Prediction Script for Personality Recognition
 Loads trained CatBoost models and predicts personality traits from audio.
 Optionally produces conformal prediction intervals alongside point estimates.
+Supports constant-width (Phase 1) and adaptive-width (Phase 2) methods.
 """
 
 import os
 import argparse
+import numpy as np
 import opensmile
 from catboost import CatBoostRegressor
-from conformal import load_conformal_config, predict_constant_interval
+from conformal import (
+    load_conformal_config, predict_constant_interval,
+    predict_adaptive_interval, get_catboost_virtual_uncertainty,
+    get_residual_model_uncertainty,
+)
 
 # Personality traits
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -32,7 +38,7 @@ def predict(audio_path, models, smile):
         pred = model.predict([features])[0]
         predictions[trait] = float(pred)
 
-    return predictions
+    return predictions, features
 
 
 def main():
@@ -40,9 +46,12 @@ def main():
     parser.add_argument("audio", type=str, help="Path to audio file")
     parser.add_argument("--model_dir", type=str, default="models",
                         help="Directory containing trained models")
+    parser.add_argument("--method", type=str, default="adaptive",
+                        choices=["constant", "adaptive"],
+                        help="Conformal interval method (default: adaptive)")
     parser.add_argument("--alpha", type=float, default=None,
                         help="Miscoverage rate for conformal intervals "
-                             "(default: use value from conformal_config.json)")
+                             "(default: use value from config)")
     parser.add_argument("--no_intervals", action="store_true",
                         help="Disable conformal prediction intervals")
     args = parser.parse_args()
@@ -62,48 +71,97 @@ def main():
         model.load_model(model_path)
         models[trait] = model
 
-    # Load conformal config (if available)
+    # Load conformal config(s)
     conformal_config = None
+    active_method = None
     if not args.no_intervals:
-        config_path = os.path.join(args.model_dir, 'conformal_config.json')
-        if os.path.exists(config_path):
-            try:
-                conformal_config = load_conformal_config(config_path)
-                alpha = conformal_config.get('alpha', 0.10)
-                if args.alpha is not None and args.alpha != alpha:
-                    print(f"[WARN] Requested α={args.alpha} but config was "
-                          f"calibrated with α={alpha}. Re-calibrate for a "
-                          f"different α. Using α={alpha}.")
-                print(f"[INFO] Conformal intervals loaded "
-                      f"(method={conformal_config.get('method', 'constant')}, "
-                      f"α={alpha})")
-            except Exception as e:
-                print(f"[WARN] Could not load conformal config: {e}")
-                conformal_config = None
+        # Try adaptive first (preferred), fall back to constant
+        if args.method == 'adaptive':
+            adaptive_path = os.path.join(args.model_dir,
+                                         'adaptive_conformal_config.json')
+            if os.path.exists(adaptive_path):
+                try:
+                    conformal_config = load_conformal_config(adaptive_path)
+                    active_method = 'adaptive'
+                except Exception as e:
+                    print(f"[WARN] Could not load adaptive config: {e}")
+
+        if conformal_config is None:
+            constant_path = os.path.join(args.model_dir,
+                                         'conformal_config.json')
+            if os.path.exists(constant_path):
+                try:
+                    conformal_config = load_conformal_config(constant_path)
+                    active_method = 'constant'
+                    if args.method == 'adaptive':
+                        print("[WARN] Adaptive config not found — "
+                              "falling back to constant intervals")
+                except Exception as e:
+                    print(f"[WARN] Could not load conformal config: {e}")
+
+        if conformal_config is not None:
+            alpha = conformal_config.get('alpha', 0.10)
+            if args.alpha is not None and args.alpha != alpha:
+                print(f"[WARN] Requested α={args.alpha} but config was "
+                      f"calibrated with α={alpha}. Re-calibrate for a "
+                      f"different α. Using α={alpha}.")
+            print(f"[INFO] Conformal intervals loaded "
+                  f"(method={active_method}, α={alpha})")
         else:
-            print("[INFO] No conformal_config.json found — "
+            print("[INFO] No conformal config found — "
                   "showing point predictions only")
+
+    # Load residual models for adaptive uncertainty (if needed)
+    residual_models = {}
+    if active_method == 'adaptive':
+        for trait in TRAITS:
+            res_path = os.path.join(args.model_dir, f'residual_{trait}.cbm')
+            if os.path.exists(res_path):
+                res_model = CatBoostRegressor()
+                res_model.load_model(res_path)
+                residual_models[trait] = res_model
 
     # Predict
     print(f"[INFO] Predicting for {args.audio}...")
-    predictions = predict(args.audio, models, smile)
+    predictions, features = predict(args.audio, models, smile)
 
     # Display results
-    print("\n" + "=" * 60)
+    coverage_pct = int((1 - conformal_config.get('alpha', 0.10)) * 100) \
+        if conformal_config else 90
+    print("\n" + "=" * 62)
     print("PERSONALITY PREDICTIONS")
-    print("=" * 60)
+    print("=" * 62)
 
     if conformal_config is not None:
         alpha = conformal_config.get('alpha', 0.10)
-        print(f"{'Trait':<20} {'Score':>7}  {'90% Interval':>20}  {'Width':>7}")
-        print("-" * 60)
+        print(f"Method: {active_method} | α = {alpha}")
+        print(f"{'Trait':<20} {'Score':>7}  "
+              f"{f'{coverage_pct}% Interval':>20}  {'Width':>7}")
+        print("-" * 62)
+
         for trait, score in predictions.items():
             q_hat = conformal_config['traits'][trait]['q_hat']
-            lower, upper = predict_constant_interval(score, q_hat)
-            lo = float(lower)
-            hi = float(upper)
+
+            if active_method == 'adaptive':
+                # Compute per-sample uncertainty
+                feat_2d = features.reshape(1, -1)
+                if trait in residual_models:
+                    u = get_residual_model_uncertainty(
+                        residual_models[trait], feat_2d
+                    )
+                else:
+                    u = get_catboost_virtual_uncertainty(
+                        models[trait], feat_2d
+                    )
+                lower, upper = predict_adaptive_interval(
+                    np.array([score]), q_hat, u
+                )
+            else:
+                lower, upper = predict_constant_interval(score, q_hat)
+
+            lo = float(np.asarray(lower).flat[0])
+            hi = float(np.asarray(upper).flat[0])
             width = hi - lo
-            bar = "█" * int(score * 20) + "░" * (20 - int(score * 20))
             print(f"{trait.capitalize():<20} {score:>7.3f}  "
                   f"[{lo:.3f}, {hi:.3f}]          {width:>7.3f}")
     else:
