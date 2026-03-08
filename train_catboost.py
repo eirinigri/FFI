@@ -13,6 +13,8 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, a
 import matplotlib.pyplot as plt
 import seaborn as sns
 import joblib
+from conformal import (run_conformal_calibration, evaluate_conformal_on_test,
+                       DEFAULT_ALPHA)
 
 # Personality traits
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -397,9 +399,35 @@ def main():
     results_df = pd.DataFrame(results)
     print(results_df.to_string(index=False))
     print(f"\n[SUMMARY] Average CCC: {results_df['ccc'].mean():.4f}")
-    
 
-    
+    # =========================================================================
+    # CONFORMAL PREDICTION — PHASE 1 (constant-width intervals)
+    # =========================================================================
+    # Calibrate on validation set (= calibration set for conformal prediction)
+    conformal_config = run_conformal_calibration(
+        y_true_dict, y_pred_dict, TRAITS,
+        alpha=DEFAULT_ALPHA, model_dir=args.model_dir
+    )
+
+    # Evaluate on test set if available
+    if df_test is not None:
+        y_true_test = {}
+        y_pred_test = {}
+        for trait in TRAITS:
+            y_true_test[trait] = df_test[f'target_{trait}'].values
+            y_pred_test[trait] = models[trait].predict(X_test)
+
+        eval_results = evaluate_conformal_on_test(
+            y_true_test, y_pred_test, TRAITS,
+            conformal_config, model_dir=args.model_dir
+        )
+
+        # Save evaluation results
+        eval_df = pd.DataFrame(eval_results)
+        eval_path = os.path.join(args.model_dir, 'conformal_evaluation.csv')
+        eval_df.to_csv(eval_path, index=False)
+        print(f"[OK] Conformal evaluation saved to {eval_path}")
+
     # =========================================================================
     # GENERATE ALL VISUALIZATIONS
     # =========================================================================
