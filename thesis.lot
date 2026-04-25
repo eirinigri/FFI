@@ -1,0 +1,12 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {2.1}{\ignorespaces Overview of the Big Five personality traits.}}{4}{table.caption.7}%
+\contentsline {table}{\numberline {2.2}{\ignorespaces Main GeMAPS/eGeMAPS feature groups and their interpretation~\cite {eyben2016gemaps,mohammadi2012automatic,schuller2014survey}.}}{6}{table.caption.10}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {4.1}{\ignorespaces Implementation details of the final experimental pipeline.}}{18}{table.caption.23}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {5.1}{\ignorespaces CatBoost regression results on the 2\,000-clip test set.}}{23}{table.caption.25}%
+\contentsline {table}{\numberline {5.2}{\ignorespaces Conformal prediction results on the 2\,000-clip test set ($\alpha = 0.10$). Coverage $\geq 0.90$ is the target; SSC = size-stratified coverage.}}{26}{table.caption.30}%
+\contentsline {table}{\numberline {5.3}{\ignorespaces Internal same-split baseline comparison on the official test set.}}{32}{table.caption.38}%
+\addvspace {10\p@ }

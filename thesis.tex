@@ -32,6 +32,7 @@
 \rhead{\thepage}
 \lhead{\textit{Personality Detection from Speech}}
 \renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{15pt}
 
 % ─────────────────────────────────────────────────────────────────
 % Hyperlinks
@@ -40,7 +41,8 @@
     colorlinks=true,
     linkcolor=blue!70!black,
     citecolor=blue!70!black,
-    urlcolor=blue!70!black
+    urlcolor=blue!70!black,
+    plainpages=false
 }
 
 % ─────────────────────────────────────────────────────────────────
@@ -58,6 +60,7 @@
 % ================================================================
 % TITLE PAGE
 % ================================================================
+\pagenumbering{gobble}
 \begin{titlepage}
 \centering
 \vspace*{3cm}
@@ -121,7 +124,7 @@ Openness, Conscientiousness, Extraversion, Agreeableness, and Neuroticism
 respectively.  The conformal wrappers deliver empirical coverages between
 88.2\% and 90.9\%, closely matching the nominal 90\% target with mean interval
 widths in the range 0.383--0.427 on the $[0,1]$ label scale.  Personality traits
-are easier to predict from speech signals, with Neuroticism and Openness being
+are easier to predict from speech signals, with Non-Neuroticism and Openness being
 the most predictable, while Agreeableness proves the hardest to infer from
 vocal cues alone.
 
@@ -143,49 +146,68 @@ eGeMAPS, CatBoost, conformal prediction, uncertainty quantification.
 \chapter{Introduction}
 % ================================================================
 
-\section*{}\addcontentsline{toc}{section}{Personality Computing}
-\subsection*{Personality Computing}
+\section{Personality Computing}
 
 Personality computing is an emerging research area at the intersection of
 psychology, signal processing, and machine learning that aims to automatically
-handle human personality in computational systems~\cite{vinciarelli2014survey,vinciarelli2014more}.
-Broadly, it encompasses methods for inferring, modelling, and generating personality
-traits from observable behaviour such as language use, vocal cues, facial
-expressions, and interaction patterns~\cite{vinciarelli2014survey}.
+model, infer, or synthesise personality-relevant information in computational
+systems~\cite{vinciarelli2014survey,vinciarelli2014more}.  Broadly, it studies
+how stable dispositional constructs can be linked to observable behavioural
+signals such as language use, vocal style, facial expression, gesture, and
+interaction patterns~\cite{vinciarelli2014survey}.  Within affective computing,
+the topic is attractive not only because personality is psychologically
+meaningful, but also because it acts as a bridge between low-level behavioural
+cues and higher-level social outcomes such as trust, likeability, leadership,
+and employability~\cite{vinciarelli2014survey}.
 
-Literature distinguishes three core problems: Automatic Personality Recognition
-(APR), Automatic Personality Perception (APP), and Automatic Personality Synthesis
-(APS)~\cite{vinciarelli2014survey,vinciarelli2014more}.  APR refers to the inference
-of an individual's true personality from behavioural evidence, where ground-truth
-labels are obtained from self-report inventories such as the NEO-PI-R, NEO-FFI,
-or BFI~\cite{costa1992neo,john1999big}.  Here the goal is to predict these
-self-assessed trait scores, often along the Big Five dimensions, from distal cues
-like written text, social media activity, speech, or physiological signals.
+Literature typically distinguishes three core problems: Automatic Personality
+Recognition (APR), Automatic Personality Perception (APP), and Automatic
+Personality Synthesis (APS)~\cite{vinciarelli2014survey,vinciarelli2014more}.
+APR aims to infer an individual's self-reported or otherwise ``true''
+personality from behavioural evidence.  APP instead targets the personality that
+observers attribute to a person on the basis of thin-slice impressions, and is
+therefore explicitly concerned with social perception rather than with stable
+self-concept~\cite{vinciarelli2014survey,mohammadi2012automatic}.  APS finally
+focuses on generating artificial personalities in conversational agents,
+interfaces, or embodied systems so that they display coherent human-like trait
+profiles~\cite{vinciarelli2014survey}.  The present thesis is situated in the
+APP setting: the goal is not to recover who the speaker ``really is'', but to
+model the first-impression judgments elicited by short speech clips.
 
-In contrast, APP focuses on \emph{perceived} personality, i.e., the traits that
-observers attribute to a person based on how they look or sound, rather than on
-that person's own self-reports~\cite{vinciarelli2014survey}.  Ground truth in APP
-is obtained from ratings provided by multiple judges (e.g., via BFI-10 or similar
-instruments), which are aggregated into continuous or categorical scores reflecting
-apparent personality impressions~\cite{rammstedt2007bfi,mohammadi2012automatic}.
-APP thus models the attribution side of the Brunswik lens, mapping proximal cues
-(what observers actually perceive, such as voice quality or speaking style) to
-personality impressions~\cite{vinciarelli2012nonverbal,schuller2014survey}.  APS,
-finally, deals with generating artificial personalities in embodied agents or user
-interfaces so that machines can display consistent, human-like trait
-profiles~\cite{vinciarelli2014survey}.
+This distinction is theoretically important.  APP can be understood through the
+Brunswik lens framework, in which distal social impressions are formed from
+probabilistic proximal cues that are only imperfect indicators of the target
+construct~\cite{vinciarelli2012nonverbal,schuller2014survey}.  In speech-based
+APP, those proximal cues are acoustic and paralinguistic properties such as
+pitch range, loudness, voice quality, and spectral balance.  The task is thus
+well suited to machine learning models that can exploit nonlinear interactions
+among interpretable acoustic descriptors while tolerating noisy labels and only
+partially informative features.
 
-In this thesis we address the APP problem from speech: we aim to predict apparent
-Big Five trait scores from short audio segments, using as ground truth the
-crowd-sourced ratings provided in the ChaLearn First Impressions V2
-dataset~\cite{escalante2016chalearn,escalante2022modeling}.  We focus exclusively
-on the audio modality and frame the task as a continuous regression problem, where
-utterance-level eGeMAPSv02 acoustic features are mapped to apparent personality
-scores via gradient-boosted decision trees (CatBoost), and we complement these
-point predictions with conformal prediction to obtain calibrated uncertainty
+In this thesis we investigate speech-only APP on the ChaLearn First Impressions
+V2 dataset~\cite{escalante2016chalearn,escalante2022modeling}.  Each sample is a
+short YouTube vlog clip labelled with crowd-derived apparent Big Five trait
+scores.  We intentionally restrict ourselves to the audio modality, although the
+dataset also offers video and transcripts.  This restriction is scientifically
+useful for three reasons.  First, it isolates what can be inferred from vocal
+behaviour alone, rather than conflating speech with facial or lexical cues.
+Second, it produces a more interpretable modelling setting based on a compact,
+standardised acoustic representation.  Third, it provides a realistic baseline
+for settings in which text is unavailable or unreliable and visual access is
+limited, such as voice interfaces, call-centre analytics, or privacy-sensitive
+speech applications~\cite{schuller2014survey,eyben2016gemaps}.
+
+Our pipeline maps utterance-level eGeMAPSv02 acoustic features to continuous
+apparent personality scores using CatBoost regressors and then wraps each point
+predictor with split conformal prediction to obtain calibrated 90\% prediction
 intervals~\cite{eyben2016gemaps,prokhorenkova2018catboost,angelopoulos2021gentle}.
+This framing turns the problem into one of tabular regression plus
+distribution-free uncertainty quantification: the model must not only rank and
+fit trait scores well, but also communicate when a prediction should be treated
+as uncertain.
 
-Based on this setup, the present work addresses the following research questions:
+Based on this setup, the present work addresses the following research
+questions:
 
 \begin{itemize}
   \item How accurately can we predict apparent Big Five traits from short speech
@@ -195,10 +217,33 @@ Based on this setup, the present work addresses the following research questions
     speech alone, and how do these patterns compare with findings from previous
     speech-based APP studies~\cite{mohammadi2012automatic,schuller2014survey,
     guidi2019analysis,lee2021speech}?
-  \item Can conformal prediction provide reliably calibrated uncertainty intervals
-    around apparent personality predictions, and what is the trade-off between
-    interval width and empirical coverage for each trait~\cite{angelopoulos2021gentle}?
+  \item Can conformal prediction provide reliably calibrated uncertainty
+    intervals around apparent personality predictions, and what trade-off arises
+    between interval width, empirical coverage, and adaptivity quality for each
+    trait~\cite{angelopoulos2021gentle}?
 \end{itemize}
+
+The thesis makes four concrete contributions.  First, it provides a fully
+reproducible audio-only APP pipeline on the official First Impressions V2 split,
+using a compact and interpretable 88-dimensional eGeMAPSv02 representation.
+Second, it evaluates CatBoost as a strong tabular baseline for speech-based APP
+and analyses why some Big Five traits are easier to infer from vocal cues than
+others.  Third, it extends the regression pipeline with both constant-width and
+adaptive split conformal prediction, allowing the uncertainty of each trait
+prediction to be quantified in a statistically principled way.  Fourth, it ties
+the empirical findings back to broader questions of annotation subjectivity,
+bias, and responsible interpretation in apparent personality research.
+
+The remainder of the thesis is organised as follows.  Chapter~2 reviews the
+psychological and computational background of personality computing, acoustic
+feature design, CatBoost, and conformal prediction.  Chapter~3 presents the
+First Impressions V2 dataset, the preprocessing pipeline, and dataset-level
+challenges relevant to speech-only APP.  Chapter~4 formalises the modelling
+pipeline, training protocol, and uncertainty-quantification methodology.
+Chapter~5 reports the regression and conformal results, compares CatBoost with
+same-split baselines, and analyses trait-specific behaviour.  Chapter~6
+interprets the findings, discusses limitations and responsible-use issues, and
+outlines future research directions.
 
 % ================================================================
 \chapter{Related Work}
@@ -647,6 +692,7 @@ trait~\cite{eyben2016gemaps,prokhorenkova2018catboost,angelopoulos2021gentle}.
 
 % ================================================================
 \chapter{The Dataset and Preprocessing}
+\label{chap:dataset}
 % ================================================================
 
 \section{Data}
@@ -848,6 +894,35 @@ artefacts of a particular split.
   \label{fig:challenge5}
 \end{figure}
 
+
+\subsection{Ethical Considerations and Responsible Use}
+
+The First Impressions labels used in this thesis should not be interpreted as
+objective measurements of a speaker's underlying personality.  They are
+crowd-sourced perceptual judgments reconstructed from pairwise comparisons and
+therefore reflect both genuine behavioural cues and the social biases of
+observers~\cite{escalante2022modeling,jacquesjunior2021person}.  This has two
+important consequences.  First, apparent personality is conceptually distinct
+from self-reported or clinically assessed personality, so the system studied here
+is best understood as a model of impression formation rather than a diagnostic
+instrument.  Second, any apparent-personality dataset may encode demographic and
+contextual confounds, because annotators can be influenced by speaker gender,
+accent, age, ethnicity, recording quality, and broader stereotypes when making
+rapid social judgments~\cite{jacquesjunior2021person}.
+
+These concerns are especially relevant because the First Impressions benchmark
+was designed partly around interview suitability and hiring-related social
+judgments~\cite{escalante2022modeling}.  Even when the prediction target is a
+continuous trait score rather than a direct hiring decision, the surrounding task
+context remains high stakes.  For this reason, the present thesis treats audio-only
+APP as an analytical and methodological research problem, not as a recommendation
+for operational decision-making.  The value of the system lies in studying what
+information short speech clips contain, how uncertain the resulting predictions
+are, and where the limits of such inference become visible.  Any real-world use
+would require stronger bias analysis, fairness auditing, and explicit human
+oversight.
+
+
 % ================================================================
 \chapter{Methodology}
 \label{chap:methodology}
@@ -855,78 +930,224 @@ artefacts of a particular split.
 
 \section{Introduction}
 
-Our pipeline consists of three stages: (i)~acoustic feature extraction with
-openSMILE/eGeMAPSv02, (ii)~five independent CatBoost regression models trained
-with 5-fold cross-validation and early stopping, and (iii)~post-hoc conformal
-calibration that wraps each point predictor and produces calibrated 90\% prediction
-intervals.  The model utilises the 88 acoustic features described in
-Chapter~\ref{chap:methodology} and produces five independent predictions, one for
-each OCEAN trait.  Model quality is assessed using the Concordance Correlation
-Coefficient (CCC)~\cite{lin1989concordance}.
+The methodological objective of this thesis is to estimate apparent personality
+scores from short speech clips while preserving interpretability and adding a
+statistically meaningful account of uncertainty.  The overall pipeline therefore
+has three stages: (i)~feature extraction with openSMILE/eGeMAPSv02,
+(ii)~supervised regression with one CatBoost model per trait, and
+(iii)~post-hoc split conformal calibration that converts each point predictor
+into a 90\% prediction-interval predictor.
+
+Formally, each audio clip is represented by an input vector
+$x \in \mathbb{R}^{88}$ containing utterance-level eGeMAPSv02 functionals.  For
+each trait $t \in \{O,C,E,A,N\}$ we learn an independent regression function
+$f_t : \mathbb{R}^{88} \rightarrow [0,1]$, where the target $y_t \in [0,1]$
+corresponds to the crowd-derived apparent trait score on the First Impressions
+benchmark.  At test time, the system outputs both a point estimate
+$\hat{y}_t = f_t(x)$ and, after conformal calibration, a prediction interval
+$\mathcal{C}_t(x) = [l_t(x), u_t(x)]$.  The resulting system therefore addresses
+two linked problems: accurate continuous regression and reliable uncertainty
+quantification.
+
+Figure~\ref{fig:pipeline_overview} summarises the end-to-end processing chain
+used throughout the experiments.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{pipeline_overview.png}
+  \caption{Overview of the proposed audio-only apparent personality pipeline.
+    Each 15-second speech clip is converted into an 88-dimensional eGeMAPSv02
+    feature vector, scored by one CatBoost regressor per trait, and then passed
+    through a conformal calibration layer to produce both a point prediction and
+    a 90\% prediction interval.}
+  \label{fig:pipeline_overview}
+\end{figure}
+
+Table~\ref{tab:implementation_details} collects the main implementation details
+needed to reproduce the reported results.
+
+\begin{table}[H]
+\centering
+\caption{Implementation details of the final experimental pipeline.}
+\label{tab:implementation_details}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lp{9.3cm}}
+\toprule
+\textbf{Component} & \textbf{Setting} \\
+\midrule
+Dataset split & Official First Impressions V2 split: 6\,000 training / 2\,000 validation / 2\,000 test clips \\
+Input representation & 88 utterance-level eGeMAPSv02 acoustic functionals from openSMILE \\
+Prediction task & Five independent regression problems: Openness, Conscientiousness, Extraversion, Agreeableness, Non-Neuroticism \\
+Base model & \texttt{CatBoostRegressor} with one model per trait \\
+Main CatBoost hyperparameters & 1\,000 iterations, learning rate 0.05, depth 6, RMSE loss, early stopping after 50 non-improving rounds \\
+Cross-validation & 5-fold CV on the 6\,000-clip training split using 500 iterations and 30-round early stopping \\
+Uncertainty layer & Split conformal prediction with $\alpha = 0.10$ (nominal 90\% coverage) \\
+Adaptive uncertainty source & CatBoost virtual ensembles (10 members) using the standard deviation of predictions as $u(x)$ \\
+Random seed & 42 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{CatBoost Regressor Configuration}
 
-Five independent \texttt{CatBoostRegressor} models are trained, one per Big Five
-trait~\cite{prokhorenkova2018catboost}.  All five share the same
+CatBoost is a gradient-boosting method in which a strong nonlinear predictor is
+built additively from a sequence of weaker tree-based learners~\cite{prokhorenkova2018catboost}.
+For a regression target, the model can be written as
+\begin{equation}
+  F^{(m)}(x) = F^{(m-1)}(x) + \eta h_m(x),
+\end{equation}
+where $h_m(x)$ is the tree fitted at boosting iteration $m$ and $\eta$ is the
+learning rate.  Each new tree attempts to reduce the residual error left by the
+current ensemble, so the final predictor captures nonlinear interactions that are
+often difficult for linear models to represent.
+
+This family of models is especially appropriate for the present problem.  The
+input consists of a moderate-size tabular representation (88 acoustic features)
+rather than raw waveforms or long sequences, the dataset is large enough to train
+nonlinear models but not so large as to demand deep end-to-end representation
+learning, and the labels are noisy crowd-derived judgments rather than stable
+physical measurements.  Gradient-boosted trees are well suited to this regime:
+they work strongly on heterogeneous tabular features, are robust to moderate
+noise, and can model threshold effects and feature interactions without requiring
+aggressive feature engineering~\cite{prokhorenkova2018catboost}.  Relative to
+deep sequential models operating on frame-level features, CatBoost offers a more
+interpretable and computationally compact baseline; relative to linear models,
+it can exploit nonlinear relations among prosodic, spectral, and voice-quality
+cues.
+
+Two aspects of CatBoost are particularly relevant.  First, \emph{ordered
+boosting} addresses the prediction-shift problem that can arise in standard
+gradient boosting when residual-style targets are estimated using models that
+have already seen the same examples being updated~\cite{prokhorenkova2018catboost}.
+By using permutation-based ordering, CatBoost reduces this bias and improves
+generalisation.  Second, CatBoost uses \emph{symmetric} (oblivious) trees, in
+which the same split rule is applied at every node of a given depth.  This
+constraint regularises the tree structure, keeps inference fast, and makes the
+depth hyperparameter an interpretable control over model complexity.
+
+In the present work, all features are continuous, so CatBoost's machinery for
+ordered target statistics on categorical variables is not directly needed.
+Nevertheless, the algorithm remains attractive because it is a mature, high-quality
+boosting implementation with strong default behaviour on moderate-scale tabular
+regression problems.
+
+Five independent \texttt{CatBoostRegressor} models are trained, one per apparent
+Big Five trait~\cite{prokhorenkova2018catboost}.  All five share the same
 hyperparameter configuration:
 
 \begin{itemize}
-  \item \textbf{Iterations:} 1\,000 (maximum boosting rounds);
+  \item \textbf{Iterations:} 1\,000 (maximum number of boosting rounds);
   \item \textbf{Learning rate:} 0.05;
-  \item \textbf{Tree depth:} 6 (symmetric oblivious trees);
+  \item \textbf{Tree depth:} 6;
   \item \textbf{Loss function:} Root Mean Squared Error (RMSE);
-  \item \textbf{Early stopping:} training is halted if the validation RMSE does
-    not improve for 50 consecutive iterations, and the checkpoint with the lowest
-    validation RMSE is retained (\texttt{use\_best\_model=True});
-  \item \textbf{Random seed:} 42 (for reproducibility).
+  \item \textbf{Early stopping:} stop after 50 consecutive validation rounds
+    without improvement and retain the checkpoint with the best validation RMSE;
+  \item \textbf{Random seed:} 42.
 \end{itemize}
 
-These settings were chosen to balance model capacity (depth~6 allows moderately
-complex interactions among the 88 eGeMAPS features) with regularisation via early
-stopping, following common practice for gradient boosting on moderate-scale
-tabular data~\cite{prokhorenkova2018catboost}.
+These settings were selected to balance flexibility and regularisation.  Depth 6
+is expressive enough to capture interactions among acoustic cues, while the
+combination of a conservative learning rate and early stopping helps prevent the
+models from overfitting to noisy apparent-personality labels.
 
 \section{The Training Procedure}
 
-\textbf{Cross-validation.}  To assess generalisation before committing to final
-models, we perform 5-fold cross-validation on the official training partition
-(6\,000 clips).  In each fold, 4\,800 clips serve as the fold-training set and
-800 as the fold-validation set; we train a lightweight CatBoost model (500
-iterations, 30-round early stopping) and record the CCC and RMSE on the
-fold-validation split.  The official validation set is strictly reserved for
-early stopping of the final models and for conformal calibration, and is never
-used during cross-validation.
+\textbf{Cross-validation.}  Before fitting the final models, we perform 5-fold
+cross-validation on the official 6\,000-clip training partition.  In each fold,
+4\,800 clips serve as the fold-training set and 1\,200 as the fold-validation set.
+The purpose of this stage is not hyperparameter search but stability assessment:
+we verify that trait ranking and overall performance are not artefacts of a
+single split.  For efficiency, the cross-validation models are trained with a
+lighter configuration of 500 boosting iterations and 30-round early stopping.
+CCC and RMSE are recorded on the fold-validation portion for each trait.
 
-\textbf{Final model training.}  After cross-validation, five final models are
-trained on the full 6\,000-clip training partition.  The official 2\,000-clip
-validation set is supplied as the early-stopping monitor (the model is evaluated
-on it after each boosting round, and the best checkpoint is retained).  Models are
-saved in CatBoost's native \texttt{.cbm} format for reproducibility.
+\textbf{Final training.}  After cross-validation, five final CatBoost models are
+trained on the full official training partition.  The official 2\,000-clip
+validation split is used as the early-stopping monitor.  This preserves the
+integrity of the held-out test set while allowing the final models to exploit the
+full challenge training partition.  The selected checkpoints are stored in
+CatBoost's native \texttt{.cbm} format.
+
+\textbf{Why independent models?}  The five traits are correlated in the dataset,
+but the thesis deliberately uses one model per trait rather than a multitask
+architecture.  This choice keeps the interpretation straightforward, makes
+feature importance trait-specific, and avoids conflating gains from representation
+sharing with gains from the underlying acoustic signal.  A multitask design is a
+natural extension for future work, but the single-task setting offers a cleaner
+baseline for establishing what speech-only tabular modelling can already achieve.
 
 \section{Conformal Prediction}
 \label{sec:conformal_method}
 
-Conformal prediction is applied in a post-hoc fashion after the five base models
-are trained, using the 2\,000-clip validation set as the calibration split
-$\mathcal{D}_\text{cal}$~\cite{angelopoulos2021gentle}.  We implement both variants
-described in Section~\ref{sec:conformal_method}.
+Conformal prediction is added as a post-hoc uncertainty layer after the five base
+regressors have been trained.  The appeal of conformal prediction is that it is
+model-agnostic and distribution-free: given an exchangeable calibration set, it
+converts point predictions into intervals with a finite-sample \emph{marginal}
+coverage guarantee~\cite{angelopoulos2021gentle}.  This guarantee is weaker than
+conditional coverage: conformal prediction does not promise that every sub-group
+or every individual test point is covered at exactly the target rate.  Rather, it
+guarantees that across future exchangeable test points, the long-run coverage is
+at least $1-\alpha$.  This distinction is important for interpreting the results.
 
-\textbf{Constant-width intervals.}  For each trait, we compute absolute residual
-scores $s_i = |\hat{y}_i - y_i|$ on the calibration set and derive $\hat{q}$ via
-Eq.~\ref{eq:qhat} with $\alpha = 0.10$ (targeting 90\% coverage).  Test-time
-prediction intervals are then $[\hat{f}(x) \pm \hat{q}]$, clipped to $[0, 1]$.
+In the standard split-conformal setting, a trained predictor $\hat{f}(x)$ is kept
+fixed and a separate calibration set
+$\mathcal{D}_{\mathrm{cal}} = \{(x_i, y_i)\}_{i=1}^n$ is used to compute
+nonconformity scores.  Figure~\ref{fig:split_conformal_workflow} summarises the
+two variants used in this thesis.
 
-\textbf{Adaptive-width intervals.}  Per-sample uncertainty estimates $u(x)$ are
-obtained via CatBoost's virtual ensembles (10 virtual members, no additional
-training)~\cite{prokhorenkova2018catboost}.  Normalised scores
-$s_i^{\text{adap}} = |\hat{y}_i - y_i| / u(x_i)$ are used to calibrate
-$\hat{q}^{\text{adap}}$, and the test interval becomes
-$[\hat{f}(x) \pm \hat{q}^{\text{adap}} \cdot u(x)]$.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{split_conformal_workflow.png}
+  \caption{Split conformal workflow used in the thesis.  The base regressor is
+    fit on the training split, nonconformity scores are computed on a held-out
+    calibration split, a quantile is extracted, and a prediction interval is
+    produced for each test point.  In the adaptive variant, the score is
+    normalised by a scalar uncertainty estimate $u(x)$.}
+  \label{fig:split_conformal_workflow}
+\end{figure}
 
-Both variants are calibrated and evaluated on the same 2\,000-clip validation set
-(which also served as the early-stopping monitor for the base models), and are then
-applied to the 2\,000-clip test set for the final coverage and width measurements
-reported in Chapter~\ref{chap:results}.
+\textbf{Constant-width split conformal.}  For each trait, we compute absolute
+residual scores on the calibration set,
+\begin{equation}
+  s_i = |y_i - \hat{f}(x_i)|,
+\end{equation}
+and obtain the conformal quantile $\hat{q}$ using Eq.~\ref{eq:qhat} with
+$\alpha = 0.10$.  The corresponding test-time interval is
+$[\hat{f}(x) \pm \hat{q}]$, clipped to the legal target range $[0,1]$.  This
+variant is simple and often efficient when residual magnitude does not vary
+strongly across the input space.
+
+\textbf{Adaptive split conformal.}  Constant-width intervals ignore input-dependent
+uncertainty.  To produce intervals that can widen for difficult samples and
+narrow for easy ones, we conformalise a scalar uncertainty estimate $u(x)$ and
+use the normalised score
+\begin{equation}
+  s_i^{\mathrm{adap}} = \frac{|y_i - \hat{f}(x_i)|}{u(x_i)}.
+\end{equation}
+In this thesis, $u(x)$ is derived from CatBoost virtual ensembles: ten virtual
+ensemble predictors are generated from the trained model at no extra training
+cost, and the standard deviation of their predictions is used as the uncertainty
+scalar~\cite{prokhorenkova2018catboost}.  The resulting interval takes the form
+$[\hat{f}(x) \pm \hat{q}^{\mathrm{adap}} u(x)]$.
+
+This framing clarifies an important conceptual distinction.  In conformal
+prediction, \emph{validity} refers to achieving the desired marginal coverage,
+whereas \emph{efficiency} refers to making intervals as narrow as possible while
+retaining that validity~\cite{angelopoulos2021gentle}.  An adaptive procedure can
+therefore be perfectly valid yet still be a poor adaptive uncertainty model if it
+assigns wide intervals to easy points and narrow intervals to hard points.  This
+is why the experiments report not only empirical coverage and mean interval width
+but also size-stratified coverage (SSC): SSC measures whether coverage is
+approximately maintained across groups of examples receiving different interval
+widths, and thus acts as a practical diagnostic of adaptivity quality.
+
+In the present implementation, both conformal variants are calibrated on the same
+2\,000-clip validation split that is also used for CatBoost early stopping, and
+are then evaluated on the 2\,000-clip test set.  This design preserves the
+project's reproducibility and data efficiency, but it slightly weakens the ideal
+independence between model selection and calibration.  That limitation is made
+explicit in the discussion chapter and should be kept in mind when interpreting
+the reported coverage results.
 
 % ================================================================
 \chapter{Experiments and Results}
@@ -981,21 +1202,33 @@ Openness          & 0.457 & 0.121 & 0.096 & 0.286 \\
 Conscientiousness & 0.434 & 0.132 & 0.105 & 0.279 \\
 Extraversion      & 0.451 & 0.126 & 0.100 & 0.280 \\
 Agreeableness     & 0.315 & 0.117 & 0.092 & 0.163 \\
-Neuroticism       & 0.475 & 0.125 & 0.099 & 0.307 \\
+Non-Neuroticism   & 0.475 & 0.125 & 0.099 & 0.307 \\
 \midrule
 \textbf{Average}  & \textbf{0.426} & \textbf{0.124} & \textbf{0.098} & \textbf{0.263} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Neuroticism achieves the highest CCC (0.475) and $R^2$ (0.307), followed closely
-by Openness (CCC~0.457) and Extraversion (0.451).  Conscientiousness sits slightly
-lower (0.434), and Agreeableness is the hardest trait to predict from speech alone,
-with CCC~0.315 and $R^2$ of only 0.163.  The mean absolute errors are tightly
-clustered in the range 0.092--0.105, indicating broadly similar average error
-magnitudes across traits, while the variation in CCC and $R^2$ reflects
-trait-specific differences in how well the model captures the variance structure
-of the labels.
+Several main findings emerge immediately from Table~\ref{tab:main_results}.
+First, the system learns non-trivial signal for all five traits, with CCC values
+ranging from 0.315 to 0.475.  Second, the trait ranking is stable: Non-Neuroticism,
+Openness, and Extraversion are the most predictable from speech alone, whereas
+Agreeableness remains clearly harder.  Third, the absolute errors are relatively
+compact even though the explained variance is only moderate.  This combination is
+consistent with the structure of the task: apparent personality labels are
+subjective, crowd-derived, and concentrated around mid-range values, so the model
+can make reasonably small errors on the $[0,1]$ scale while still leaving a large
+fraction of variance unexplained.
+
+These results should therefore be interpreted as credible audio-only APP
+performance rather than as unexpectedly weak regression.  The system operates on
+speech alone, without lexical or visual information, and predicts judgments that
+were themselves reconstructed from pairwise comparisons rather than measured as
+objective quantities.  Under those conditions, CCC values in the mid-0.3 to
+low-0.5 range are compatible with prior speech-based APP findings and indicate
+that the acoustic signal contains meaningful, though incomplete, information
+about first-impression personality attributions~\cite{mohammadi2012automatic,
+schuller2014survey,guidi2019analysis,lee2021speech}.
 
 Figure~\ref{fig:scatter_all} shows predicted versus actual scores for all five
 traits on the test set.  The Agreeableness scatter is visibly wider and more
@@ -1016,19 +1249,34 @@ Section~\ref{sec:challenges}.
 
 Figure~\ref{fig:cv_results} summarises the 5-fold cross-validation on the
 training partition.  CCC is stable across folds for all traits (standard
-deviation $< 0.015$), confirming that the results are not driven by a
-particular fold split.  Agreeableness consistently achieves the lowest CCC
-across all folds, and Neuroticism consistently achieves the highest, matching
-the test-set ranking in Table~\ref{tab:main_results}.
+deviation below approximately 0.02), confirming that the final ranking is not
+an artefact of one favourable split.  Agreeableness consistently achieves the
+lowest CCC across folds, while Non-Neuroticism and Openness remain among the
+strongest traits, matching the test-set pattern in Table~\ref{tab:main_results}.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{cv_results.png}
   \caption{5-fold cross-validation results on the training partition.
     \textit{Left:} CCC per fold for each trait.
-    \textit{Right:} Average CCC and RMSE across folds.
-    The trait ordering is consistent across all folds.}
+    \textit{Right:} Average CCC and RMSE across folds.}
   \label{fig:cv_results}
+\end{figure}
+
+The training dynamics are also informative.  Figure~\ref{fig:learning_curves}
+shows that all five CatBoost models improve smoothly before flattening under
+early stopping, with no evidence of unstable optimisation.  The number of rounds
+selected by early stopping differs across traits, which suggests that the traits
+have different effective complexity even under a shared hyperparameter
+configuration.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{catboost_learning_curves.png}
+  \caption{CatBoost learning curves for the five trait-specific regressors.
+    Train and validation RMSE are shown across boosting iterations, with the
+    selected early-stopping iteration marked in each panel.}
+  \label{fig:learning_curves}
 \end{figure}
 
 \textbf{Feature importance.}
@@ -1039,13 +1287,12 @@ Loudness-related features (\texttt{loudnessP\-eaksPerSec},
 well-established link between vocal energy and perceived personality
 traits~\cite{mohammadi2012automatic,lee2021speech}.  Shimmer (amplitude
 perturbation) ranks highly for most traits, as expected given its association
-with perceived Neuroticism and Agreeableness~\cite{guidi2019analysis}.
+with perceived emotional stability and warmth-related impressions~\cite{guidi2019analysis}.
 F0-related features (semitone F0 statistics) appear prominently for all traits,
-corroborating the importance of pitch in personality impression
-formation~\cite{mohammadi2012automatic}.  The feature profile is broadly
-consistent across traits, with loudness and shimmer being universally informative,
-while F0 statistics and formant-bandwidth features show greater trait-specific
-variation.
+corroborating the importance of pitch in personality impression formation~\cite{mohammadi2012automatic}.
+The feature profile is broadly consistent across traits, with loudness and
+shimmer being universally informative, while F0 statistics and formant-bandwidth
+features show greater trait-specific variation.
 
 \begin{figure}[H]
   \centering
@@ -1245,74 +1492,149 @@ confirming that the implementation is correct.
 
 \section{Trait-Specific Analysis}
 
-The pattern of results across traits is broadly consistent with the speech-based APP
-literature.  Neuroticism and Extraversion are among the most predictable traits,
-which aligns with findings from the SSPNet corpus showing that prosodic correlates of
-emotional instability and social activation are robustly detectable in
-voice~\cite{mohammadi2012automatic,schuller2014survey}.  The feature importance
-heatmap (Figure~\ref{fig:feat_importance}) confirms this: loudness peaks per second
-and shimmer are the top-ranked features for Neuroticism and Extraversion, both of
-which reflect vocal energy and regularity---well-established correlates of these
-traits~\cite{guidi2019analysis,lee2021speech}.
+Figure~\ref{fig:trait_difficulty} summarises the trait ranking directly.  The
+ordering is consistent across CCC, RMSE, and visual inspection of the scatter
+plots: Non-Neuroticism and Openness are the most predictable traits, followed
+closely by Extraversion and Conscientiousness, whereas Agreeableness is clearly
+the most difficult.
 
-The relatively higher CCC for Openness (0.457) is notable: Guidi et al.\ linked
-spectral and cepstral features to trait curiosity and cognitive engagement, and the
-lower-order MFCCs and F0 semitone statistics prominent in
-Figure~\ref{fig:feat_importance} may capture these associations~\cite{guidi2019analysis}.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{trait_difficulty_summary.png}
+  \caption{Summary of trait difficulty across the five apparent personality
+    dimensions.  Higher CCC and lower RMSE indicate easier prediction.
+    Agreeableness remains the most difficult trait in the speech-only setting.}
+  \label{fig:trait_difficulty}
+\end{figure}
 
-Agreeableness is consistently the most difficult trait to recover (CCC~0.315,
+The pattern of results is broadly consistent with the speech-based APP literature.
+Non-Neuroticism and Extraversion are among the most predictable traits, which
+aligns with prior findings that emotional stability and social activation have
+clearer prosodic and voice-quality correlates than more relational constructs
+such as Agreeableness~\cite{mohammadi2012automatic,schuller2014survey}.  The
+feature-importance heatmap (Figure~\ref{fig:feat_importance}) supports this
+interpretation: loudness peaks per second, shimmer, and semitone F0 statistics
+appear prominently for the stronger traits, all of which are plausible acoustic
+markers of vocal energy, regularity, and expressive style~\cite{guidi2019analysis,lee2021speech}.
+
+Agreeableness remains the most difficult trait to recover (CCC~0.315,
 $R^2 = 0.163$), a finding that echoes multiple prior studies~\cite{mohammadi2012automatic,
-schuller2014survey}.  This difficulty may reflect the fact that Agreeableness
-impressions depend heavily on social context, linguistic politeness strategies, and
-subtle vocal warmth cues that are hard to summarise via utterance-level statistical
-functionals~\cite{wilmot2022agreeableness}.  Notably, the feature importance heatmap
-shows that Agreeableness relies on a similar feature profile to the other traits
-(loudness, shimmer, F0), suggesting that the difficulty is not a feature coverage
-issue but rather that these features simply carry less information about how agreeable
-a speaker appears to first-impression raters.
+schuller2014survey}.  This difficulty is theoretically plausible.  Agreeableness
+impressions often depend on interpersonal warmth, politeness, and contextualised
+social behaviour, which are only partially captured by clip-level spectral and
+prosodic summaries~\cite{wilmot2022agreeableness}.  In other words, the issue is
+unlikely to be that the chosen feature set is wholly inappropriate; rather, the
+speech signal itself may simply carry weaker and more indirect cues for this
+trait under a first-impression paradigm.
 
-The constant conformal interval for Agreeableness is the narrowest (mean width
-0.383) despite its lower accuracy.  This is because the conformal quantile
-$\hat{q}$ is the 90th percentile of the \emph{absolute residuals}; Agreeableness
-labels are compressed toward intermediate values (Figure~\ref{fig:challenge1}),
-so residuals are also smaller in absolute terms, yielding a narrower interval even
-though the model explains less variance.  This illustrates an important property of
-split conformal prediction: interval width reflects the empirical residual
-distribution, not the model's $R^2$.
+A final point concerns the relation between predictive accuracy and interval
+width.  Agreeableness receives the narrowest constant conformal interval despite
+being the least predictable trait.  This is not a contradiction: split conformal
+interval width is determined by the empirical residual distribution, not by
+$R^2$ itself.  Because Agreeableness labels are more compressed toward the middle
+of the scale (Figure~\ref{fig:challenge1}), the corresponding absolute residuals
+are also smaller in magnitude, which yields a smaller conformal quantile even
+though explained variance remains low.
 
 \section{Baseline Comparison}
 \label{sec:baselines}
 
-Table~\ref{tab:baseline} places our CCC results in the context of prior speech-based
-APP work on related corpora.  Mohammadi and Vinciarelli reported classification
-accuracies above chance for all five traits on the SSPNet corpus using prosodic
-features and SVM classifiers, with Extraversion and Conscientiousness being the
-most reliably predicted~\cite{mohammadi2012automatic}.  Schuller et al.\ compiled
-results from the INTERSPEECH 2012 Speaker Trait Challenge showing that most speech
-systems achieve correlations in the 0.35--0.55 range for the more predictable traits
-on 10-second clips~\cite{schuller2014survey}.  Our CCC values of 0.315--0.475 are
-consistent with this range, noting that the First Impressions dataset presents
-additional difficulty due to its unconstrained YouTube recording conditions and
-indirect pairwise annotation protocol~\cite{escalante2022modeling}.
+A strong thesis comparison should begin with same-split internal baselines before
+moving to cross-paper comparisons.  Table~\ref{tab:baseline_internal} therefore
+compares CatBoost against two lightweight baselines on the official test split:
+a mean predictor (DummyMean) and a linear Ridge regressor.  This comparison keeps
+the dataset, split, and evaluation metrics fixed, allowing the contribution of
+the nonlinear CatBoost model to be isolated.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
-\caption{Comparison of representative speech-based APP results. $-$ denotes not reported.}
-\label{tab:baseline}
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{llccccc}
+\caption{Internal same-split baseline comparison on the official test set.}
+\label{tab:baseline_internal}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{llrrrr}
 \toprule
-\textbf{Study} & \textbf{Modality} & \textbf{O} & \textbf{C} & \textbf{E} & \textbf{A} & \textbf{N} \\
+\textbf{Trait} & \textbf{Model} & \textbf{CCC} & \textbf{RMSE} & \textbf{MAE} & \textbf{$R^2$} \\
 \midrule
-Mohammadi \& Vinciarelli~\cite{mohammadi2012automatic}
-  & Prosody + SVM & above & above & above & above & above \\
-  & & chance & chance & chance & chance & chance \\
-Schuller et al.~\cite{schuller2014survey} (range)
-  & Speech features & \multicolumn{5}{c}{$\approx$ 0.35--0.55 CCC} \\
-\textbf{Ours} & eGeMAPS + CatBoost & \textbf{0.457} & \textbf{0.434} & \textbf{0.451} & \textbf{0.315} & \textbf{0.475} \\
+\multirow{3}{*}{Openness}
+  & DummyMean & 0.000 & 0.145 & 0.117 & -0.000 \\
+  & Ridge     & 0.400 & 0.127 & 0.102 & 0.226 \\
+  & CatBoost  & \textbf{0.457} & \textbf{0.121} & \textbf{0.096} & \textbf{0.286} \\
+\multirow{3}{*}{Conscientiousness}
+  & DummyMean & 0.000 & 0.153 & 0.125 & -0.000 \\
+  & Ridge     & 0.310 & 0.144 & 0.112 & 0.104 \\
+  & CatBoost  & \textbf{0.434} & \textbf{0.132} & \textbf{0.105} & \textbf{0.279} \\
+\multirow{3}{*}{Extraversion}
+  & DummyMean & 0.000 & 0.150 & 0.122 & -0.000 \\
+  & Ridge     & 0.389 & 0.133 & 0.107 & 0.213 \\
+  & CatBoost  & \textbf{0.451} & \textbf{0.126} & \textbf{0.100} & \textbf{0.280} \\
+\multirow{3}{*}{Agreeableness}
+  & DummyMean & 0.000 & 0.133 & 0.106 & -0.001 \\
+  & Ridge     & 0.232 & 0.128 & 0.099 & 0.079 \\
+  & CatBoost  & \textbf{0.315} & \textbf{0.117} & \textbf{0.092} & \textbf{0.163} \\
+\multirow{3}{*}{Non-Neuroticism}
+  & DummyMean & 0.000 & 0.153 & 0.123 & -0.000 \\
+  & Ridge     & 0.356 & 0.147 & 0.108 & 0.078 \\
+  & CatBoost  & \textbf{0.475} & \textbf{0.125} & \textbf{0.099} & \textbf{0.307} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+The baseline comparison shows that the thesis model is doing substantially more
+than learning the global mean or fitting a weak linear trend.  DummyMean is, as
+expected, essentially uninformative.  Ridge performs meaningfully better and
+confirms that the eGeMAPS representation contains recoverable linear signal, but
+CatBoost improves on Ridge for every trait.  The gains are especially visible for
+Conscientiousness and Non-Neuroticism, suggesting that nonlinear interactions
+among acoustic descriptors matter for the final predictor.  This same-split
+comparison is methodologically stronger than comparing directly against papers
+that used different datasets, label constructions, or evaluation criteria.
+
+Figure~\ref{fig:gain_vs_baselines} visualises this improvement over the two
+baselines across all five traits.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{catboost_gain_over_baselines.png}
+  \caption{CatBoost improvement over Ridge and DummyMean in terms of CCC on the
+    official test split.  Positive values indicate that the nonlinear model is
+    extracting trait-relevant signal beyond simple central-tendency or linear
+    baselines.}
+  \label{fig:gain_vs_baselines}
+\end{figure}
+
+\subsection{Comparison with prior speech-based APP work}
+
+Once the internal baselines are fixed, it becomes reasonable to compare the
+absolute performance level with prior literature.  The most appropriate
+comparators are speech-only or speech-dominant APP studies, not multimodal First
+Impressions systems that exploit face, pose, and text jointly.  Mohammadi and
+Vinciarelli reported above-chance prediction of apparent Big Five traits from
+prosodic descriptors on the SSPNet corpus, with Extraversion and
+Conscientiousness among the most recoverable dimensions~\cite{mohammadi2012automatic}.
+Schuller et al.\ surveyed speaker-trait work and observed that speech-based
+systems often land in the mid-0.3 to low-0.5 range for their more predictable
+traits on short clips~\cite{schuller2014survey}.  Our test-set CCC values of
+0.315--0.475 therefore sit comfortably within the performance band that is
+credible for speech-only personality perception, especially given the additional
+noise introduced by the First Impressions pairwise annotation protocol and the
+unconstrained YouTube recording conditions~\cite{escalante2022modeling}.
+
+\section{Threats to Validity}
+
+Several threats to validity should be kept in view when interpreting the results.
+The first is \emph{annotation subjectivity}: the targets are apparent personality
+scores reconstructed from pairwise judgments, not psychometric ground truth, so
+the ceiling on any model is fundamentally lower than in settings with more direct
+measurement.  The second is \emph{demographic confounding}: prior work has shown
+that the First Impressions annotations can encode bias with respect to visible and
+socially salient speaker characteristics~\cite{jacquesjunior2021person}.  A third
+threat is procedural: the official validation split is reused both for CatBoost
+early stopping and for conformal calibration, which is convenient and
+reproducible but slightly less clean than a fully disjoint training/selection/
+calibration design.  Finally, the thesis deliberately studies an \emph{audio-only}
+setting, so the conclusions should be understood as statements about what speech
+alone can reveal, not about the full multimodal upper bound of the benchmark.
+
 
 % ================================================================
 \chapter{Discussion and Future Work}
@@ -1331,7 +1653,7 @@ CatBoost regression, yield meaningful predictions for four of the five traits
 The key empirical findings are:
 
 \begin{enumerate}
-  \item \textbf{Predictability varies by trait.}  Neuroticism, Openness, and
+  \item \textbf{Predictability varies by trait.}  Non-Neuroticism, Openness, and
     Extraversion are most predictable from speech, while Agreeableness is the
     hardest.  This ordering is consistent across both regression accuracy and
     conformal interval widths, and aligns with the speech-based APP
@@ -1345,23 +1667,26 @@ The key empirical findings are:
 
   \item \textbf{Conformal prediction delivers reliable coverage.}  Both the
     constant-width and adaptive-width conformal wrappers achieve empirical coverage
-    close to the nominal 90\% target on the 2\,000-clip test set, with mean
-    interval widths between 0.38 and 0.43.  This demonstrates that calibrated
-    uncertainty quantification is feasible for apparent personality prediction
-    without any distributional assumptions~\cite{angelopoulos2021gentle}.
+    close to the nominal 90\% target on the 2\,000-clip test set.  The constant
+    method is more efficient in this project, yielding substantially narrower
+    intervals, whereas the adaptive method remains valid but not sharply adaptive
+    because its uncertainty ranking is only moderately aligned with actual error.
+    This demonstrates that calibrated uncertainty quantification is feasible for
+    apparent personality prediction without distributional assumptions, while also
+    showing that validity and adaptivity are distinct goals~\cite{angelopoulos2021gentle}.
 \end{enumerate}
 
 \section{Interpretation of the Results}
 
-The relatively strong performance for Neuroticism aligns with evidence that vocal
-signs of emotional instability---irregular pitch, breathy voice quality, elevated
-jitter and shimmer---are reliably captured by eGeMAPS voice-quality
-descriptors~\cite{guidi2019analysis}.  Extraversion's predictability is consistent
+The relatively strong performance for Non-Neuroticism aligns with evidence that vocal
+markers related to emotional stability and instability---including irregular pitch,
+breathy voice quality, and elevated jitter and shimmer---are meaningfully captured
+by eGeMAPS voice-quality descriptors~\cite{guidi2019analysis}.  Extraversion's predictability is consistent
 with the well-documented link between prosodic energy, speaking rate, and perceived
 social dominance~\cite{mohammadi2012automatic,lee2021speech}.
 
 The difficulty with Agreeableness can be interpreted in terms of the Brunswik lens
-model: while Neuroticism and Extraversion have clear proximal cues in vocal
+model: while emotional stability and Extraversion have clearer proximal cues in vocal
 acoustics, Agreeableness impressions depend more on subtle interpersonal signals
 (word choice, politeness, gesture) that are not well-captured by utterance-level
 spectral statistics~\cite{vinciarelli2012nonverbal,wilmot2022agreeableness}.
@@ -1646,8 +1971,9 @@ vol.~31, pp.~6638--6648, 2018.
 
 \bibitem{angelopoulos2021gentle}
 A.~N. Angelopoulos and S.~Bates,
-``A gentle introduction to conformal prediction and distribution-free uncertainty quantification,''
-\textit{arXiv preprint arXiv:2107.07511}, 2021.
+``Conformal prediction: A gentle introduction,''
+\textit{Foundations and Trends in Machine Learning},
+vol.~16, no.~4, pp.~494--591, 2023.
 
 \bibitem{lin1989concordance}
 L.~I. Lin,
