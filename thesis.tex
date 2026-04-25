@@ -97,8 +97,8 @@
 
 The convergence of affective computing, linguistics, and machine learning has
 made automatic personality analysis an active research area with broad
-applications in human--computer interaction, social robotics, and HR
-technology.  The \emph{Big Five} (Five-Factor Model) of personality---Openness,
+applications in human--computer interaction, social robotics, and behavioural
+computing.  The \emph{Big Five} (Five-Factor Model) of personality---Openness,
 Conscientiousness, Extraversion, Agreeableness, and Neuroticism---provides the
 dominant framework for measuring individual differences and serves as the
 label space for most personality computing benchmarks~\cite{vinciarelli2014survey,john1999big}.
@@ -120,13 +120,13 @@ intervals~\cite{angelopoulos2021gentle}.
 
 On the official test partition (2\,000 clips) the models achieve concordance
 correlation coefficients (CCC) of 0.457, 0.434, 0.451, 0.315, and 0.475 for
-Openness, Conscientiousness, Extraversion, Agreeableness, and Neuroticism
+Openness, Conscientiousness, Extraversion, Agreeableness, and Non-Neuroticism
 respectively.  The conformal wrappers deliver empirical coverages between
 88.2\% and 90.9\%, closely matching the nominal 90\% target with mean interval
-widths in the range 0.383--0.427 on the $[0,1]$ label scale.  Personality traits
-are easier to predict from speech signals, with Non-Neuroticism and Openness being
-the most predictable, while Agreeableness proves the hardest to infer from
-vocal cues alone.
+widths in the range 0.383--0.427 on the $[0,1]$ label scale.  Predictability
+varies substantially across the five traits: Non-Neuroticism and Openness are
+the most recoverable from speech, while Agreeableness proves the hardest to
+infer from vocal cues alone.
 
 \vspace{1em}
 \noindent\textbf{Keywords:} apparent personality prediction, speech, Big Five,
@@ -249,9 +249,9 @@ outlines future research directions.
 \chapter{Related Work}
 % ================================================================
 
-\subsection*{Personality Psychology}
+\section{Personality Psychology}
 
-\subsubsection*{The Big Five Model}
+\subsection{The Big Five Model}
 
 The ``Big Five'' or Five-Factor Model (FFM) is one of the most widely adopted
 frameworks for describing human personality, with major contributions from Goldberg
@@ -309,7 +309,7 @@ Neuroticism & Emotional instability and proneness to anxiety, tension, and negat
 \end{tabular}
 \end{table}
 
-\subsubsection*{Critiques and Alternatives to the Big Five}
+\subsection{Critiques and Alternatives to the Big Five}
 
 Despite its widespread adoption, the Five-Factor Model (FFM) is not without critics.
 Some authors argue that five broad dimensions are too few to capture the full
@@ -356,12 +356,10 @@ acknowledging that other trait models may capture complementary aspects of perso
 not addressed here~\cite{guidi2019analysis,lee2021speech}.
 
 % ----------------------------------------------------------------
-\section{Related Work}
+\section{Acoustic Features for Speech Analysis}
 % ----------------------------------------------------------------
 
-\subsection{Acoustic Features for Speech Analysis}
-
-\subsubsection*{GeMAPS and eGeMAPS Overview}
+\subsection{GeMAPS and eGeMAPS Overview}
 
 In speech-based affective computing and personality computing, a central design
 choice is the set of acoustic features used to represent each
@@ -414,7 +412,7 @@ Cepstral (MFCCs) & MFCC 1--4, spectral flux
 \end{tabular}
 \end{table}
 
-\subsubsection*{GeMAPS: The Minimalistic Set}
+\subsection{GeMAPS: The Minimalistic Set}
 
 The baseline GeMAPS set contains 18 low-level descriptors (LLDs) organised into
 three main parameter groups~\cite{eyben2016gemaps}.
@@ -443,7 +441,7 @@ three main parameter groups~\cite{eyben2016gemaps}.
     \end{itemize}
 \end{itemize}
 
-\subsubsection*{eGeMAPS: The Extended Set}
+\subsection{eGeMAPS: The Extended Set}
 
 While GeMAPS focuses on a compact, highly interpretable subset of features,
 eGeMAPS extends this set with additional descriptors that have demonstrated utility
@@ -469,7 +467,7 @@ detail~\cite{eyben2016gemaps,guidi2019analysis}.  This motivates our use of the
 full eGeMAPSv02 set as a principled, compact representation of speech for apparent
 personality prediction.
 
-\subsubsection*{Links Between Acoustic Features and Big Five Traits}
+\subsection{Links Between Acoustic Features and Big Five Traits}
 
 Several studies have reported consistent associations between specific acoustic
 patterns and Big Five traits.  Using the SSPNet Speaker Personality Corpus,
@@ -583,7 +581,7 @@ the interval), \emph{mean interval width}, and \emph{size-stratified coverage}
 (SSC), which assesses whether coverage is uniform across samples with different
 interval widths---a key diagnostic for adaptive methods~\cite{angelopoulos2021gentle}.
 
-\subsection{Previous Work on APR and APP}
+\section{Previous Work on APR and APP}
 
 Research on automatic personality analysis spans a wide variety of modalities and
 problem formulations.  A common distinction is between Automatic Personality
@@ -695,9 +693,7 @@ trait~\cite{eyben2016gemaps,prokhorenkova2018catboost,angelopoulos2021gentle}.
 \label{chap:dataset}
 % ================================================================
 
-\section{Data}
-
-\subsection{Introduction}
+\section{Dataset Description}
 
 For this experiment we rely on the ChaLearn First Impressions V2 dataset (CVPR
 2017), a large-scale corpus of YouTube vlogs in which English speakers talk directly
@@ -715,8 +711,6 @@ files are converted to \texttt{.wav} format and subsequently processed with the
 openSMILE toolkit to extract acoustic features, as described in
 Chapter~\ref{chap:methodology}~\cite{eyben2010opensmile}.
 
-\subsection{Dataset}
-
 The First Impressions dataset comprises 10\,000 clips (average duration 15~s)
 extracted from more than 3\,000 different YouTube high-definition videos of people
 facing the camera and speaking in English~\cite{escalante2016chalearn,
@@ -730,12 +724,24 @@ we strictly follow this official partition (6\,000~/ 2\,000~/ 2\,000 clips) with
 moving clips between sets~\cite{escalante2016chalearn,chalearn2016data}.  Each
 sample is associated with a unique video identifier and has one scalar label for
 each of the five Big Five traits: Openness, Conscientiousness, Extraversion,
-Agreeableness, and (non-)Neuroticism, plus an additional ``interview'' variable
+Agreeableness, and Non-Neuroticism, plus an additional ``interview'' variable
 indicating whether the person should be invited to a job
 interview~\cite{escalante2022modeling}.  All labels are represented as real-valued
 scores in the range $[0, 1]$, where higher values correspond to more positive
 impressions on the corresponding dimension~\cite{escalante2016chalearn,
 escalante2022modeling}.
+
+The official split used throughout this thesis contains 6\,000 training clips,
+2\,000 validation clips, and 2\,000 test clips~\cite{escalante2016chalearn,
+chalearn2016data}.  Each 15-second clip is treated as a separate sample, and
+for every sample we obtain a five-dimensional apparent personality vector and a
+scalar interview score in $[0, 1]$~\cite{escalante2016chalearn,
+escalante2022modeling}.  The reconstructed trait scores span the full $[0, 1]$
+range but are concentrated around intermediate values, reflecting the subjective
+nature of first impressions and limiting the amount of variance any regression
+model can explain~\cite{escalante2022modeling,jacquesjunior2021person}.
+
+\section{Annotation Protocol}
 
 Annotations were collected via Amazon Mechanical Turk (AMT) using a pairwise
 ranking protocol~\cite{escalante2022modeling}.  In the original labelling study,
@@ -746,31 +752,10 @@ In total, 321\,684 video pairs were annotated; the organisers then used a
 Bradley--Terry--Luce (BTL) model to reconstruct continuous trait and interview
 scores for each clip from the pairwise comparisons~\cite{escalante2022modeling}.
 Because Neuroticism is the only negative trait, it was inverted to a positive
-``non-Neuroticism'' scale so that all five dimensions are aligned in the same
+``Non-Neuroticism'' scale so that all five dimensions are aligned in the same
 direction~\cite{escalante2022modeling}.
 
-\subsection{Dataset Statistics}
-
-In this work we use the official train/validation/test split provided with the
-challenge~\cite{escalante2016chalearn,chalearn2016data}.  The training partition
-contains 6\,000 clips, the validation partition 2\,000 clips, and the test
-partition 2\,000 clips.  Each 15-second clip is treated as a separate sample.
-For every sample, we obtain a five-dimensional apparent personality vector and a
-scalar interview score in $[0, 1]$~\cite{escalante2016chalearn,escalante2022modeling}.
-
-The organisers report that the reconstructed trait scores cover the full $[0, 1]$
-range but are concentrated around intermediate values, with fewer clips showing
-very low or very high apparent trait levels, reflecting the subjective nature of
-first impressions~\cite{escalante2022modeling,jacquesjunior2021person}.
-Furthermore, apparent personality annotations are highly predictive of the
-interview variable (coefficient of determination $R^2 \approx 0.91$), supporting
-the use of the Big Five as a meaningful intermediate representation for modelling
-hiring-related impressions~\cite{escalante2022modeling}.  In our experiments, we
-use the continuous trait scores directly and evaluate models using concordance
-correlation coefficient (CCC) over the $[0, 1]$ labels, rather than binarising
-traits into high/low categories.
-
-\subsection{The eGeMAPSv02 Feature Extraction Framework}
+\section{Feature Extraction (eGeMAPSv02)}
 
 Acoustic features are extracted using the openSMILE toolkit with the standard
 \texttt{eGeMAPSv02.conf} configuration file~\cite{eyben2010opensmile}.  For each
@@ -788,7 +773,7 @@ Non-speech regions are implicitly down-weighted by the voicing and energy-relate
 LLDs in the eGeMAPSv02 configuration, so we do not perform explicit voice activity
 detection beyond the definitions from the feature set~\cite{eyben2016gemaps}.
 
-\subsection{Challenges}
+\section{Dataset Challenges}
 \label{sec:challenges}
 
 Working with the ChaLearn First Impressions V2 dataset raises several practical
@@ -817,9 +802,9 @@ low or very high apparent trait levels.
 
 \textbf{Challenge 2 -- High inter-trait correlation.}
 Annotators appear to rate the five traits in a correlated fashion:
-Figure~\ref{fig:challenge2} shows that Extraversion and Neuroticism share a
+Figure~\ref{fig:challenge2} shows that Extraversion and Non-Neuroticism share a
 Pearson $r = 0.795$ ($p < 0.001$), and Openness, Extraversion, Agreeableness,
-and Neuroticism all correlate above $r = 0.64$.  Only Conscientiousness is more
+and Non-Neuroticism all correlate above $r = 0.64$.  Only Conscientiousness is more
 weakly correlated with the others ($r \leq 0.58$).  This annotation redundancy
 complicates multi-trait modelling and suggests that the five label dimensions
 do not carry fully independent personality information in a first-impression
@@ -831,7 +816,7 @@ setting~\cite{escalante2022modeling,jacquesjunior2021person}.
   \caption{Challenge~2: Inter-trait correlation in the First Impressions
     annotations.  The left panel shows the full $5 \times 5$ Pearson
     correlation matrix; the right panel highlights the strongest pair
-    (Extraversion vs.\ Neuroticism, $r = 0.795$).}
+    (Extraversion vs.\ Non-Neuroticism, $r = 0.795$).}
   \label{fig:challenge2}
 \end{figure}
 
@@ -844,7 +829,7 @@ views: (a)~the per-sample cross-trait standard deviation (mean $\sigma = 0.083$)
 reveals that many clips receive inconsistent ratings across the five traits;
 (b)~the residuals from local smoothing are sharply peaked but with heavy tails,
 indicating occasional large annotation errors; and (c)~within-video variance
-exceeds between-video variance for Extraversion, Agreeableness, and Neuroticism,
+exceeds between-video variance for Extraversion, Agreeableness, and Non-Neuroticism,
 suggesting that rater disagreement contributes substantially to label noise.
 
 \begin{figure}[H]
@@ -895,7 +880,7 @@ artefacts of a particular split.
 \end{figure}
 
 
-\subsection{Ethical Considerations and Responsible Use}
+\section{Ethical Considerations}
 
 The First Impressions labels used in this thesis should not be interpreted as
 objective measurements of a speaker's underlying personality.  They are
@@ -1083,7 +1068,7 @@ Conformal prediction is added as a post-hoc uncertainty layer after the five bas
 regressors have been trained.  The appeal of conformal prediction is that it is
 model-agnostic and distribution-free: given an exchangeable calibration set, it
 converts point predictions into intervals with a finite-sample \emph{marginal}
-coverage guarantee~\cite{angelopoulos2021gentle}.  This guarantee is weaker than
+coverage guarantee~\cite{shafer2008tutorial,angelopoulos2021gentle}.  This guarantee is weaker than
 conditional coverage: conformal prediction does not promise that every sub-group
 or every individual test point is covered at exactly the target rate.  Rather, it
 guarantees that across future exchangeable test points, the long-run coverage is
@@ -1093,7 +1078,12 @@ In the standard split-conformal setting, a trained predictor $\hat{f}(x)$ is kep
 fixed and a separate calibration set
 $\mathcal{D}_{\mathrm{cal}} = \{(x_i, y_i)\}_{i=1}^n$ is used to compute
 nonconformity scores.  Figure~\ref{fig:split_conformal_workflow} summarises the
-two variants used in this thesis.
+two variants used in this thesis.  In intuitive terms, conformal prediction asks
+how large a safety margin must be added around a point prediction so that past
+calibration errors would have been covered at the desired rate.  The only
+difference between the two variants studied here is whether that margin is kept
+fixed for every test example or allowed to vary with a sample-specific
+uncertainty estimate~\cite{lei2018distributionfree,angelopoulos2021gentle}.
 
 \begin{figure}[H]
   \centering
@@ -1115,7 +1105,9 @@ and obtain the conformal quantile $\hat{q}$ using Eq.~\ref{eq:qhat} with
 $\alpha = 0.10$.  The corresponding test-time interval is
 $[\hat{f}(x) \pm \hat{q}]$, clipped to the legal target range $[0,1]$.  This
 variant is simple and often efficient when residual magnitude does not vary
-strongly across the input space.
+strongly across the input space.  Its interpretation is straightforward: every
+future prediction receives the same conformal safety margin, regardless of
+whether the sample appears easy or difficult~\cite{lei2018distributionfree}.
 
 \textbf{Adaptive split conformal.}  Constant-width intervals ignore input-dependent
 uncertainty.  To produce intervals that can widen for difficult samples and
@@ -1128,7 +1120,14 @@ In this thesis, $u(x)$ is derived from CatBoost virtual ensembles: ten virtual
 ensemble predictors are generated from the trained model at no extra training
 cost, and the standard deviation of their predictions is used as the uncertainty
 scalar~\cite{prokhorenkova2018catboost}.  The resulting interval takes the form
-$[\hat{f}(x) \pm \hat{q}^{\mathrm{adap}} u(x)]$.
+$[\hat{f}(x) \pm \hat{q}^{\mathrm{adap}} u(x)]$.  This idea is closely related
+to the normalised nonconformity measures proposed by Papadopoulos et al., where
+conformal scores are rescaled so that inherently difficult examples can receive
+wider predictive regions than easier ones~\cite{papadopoulos2008normalized}.
+More recent adaptive regression methods such as conformalized quantile
+regression pursue the same general goal---retaining finite-sample marginal
+validity while making interval width respond more closely to local uncertainty
+or heteroscedasticity~\cite{romano2019cqr}.
 
 This framing clarifies an important conceptual distinction.  In conformal
 prediction, \emph{validity} refers to achieving the desired marginal coverage,
@@ -1139,7 +1138,10 @@ assigns wide intervals to easy points and narrow intervals to hard points.  This
 is why the experiments report not only empirical coverage and mean interval width
 but also size-stratified coverage (SSC): SSC measures whether coverage is
 approximately maintained across groups of examples receiving different interval
-widths, and thus acts as a practical diagnostic of adaptivity quality.
+widths.  Put differently, SSC asks whether the method's narrow intervals are
+actually trustworthy and whether its wide intervals are genuinely reserved for
+harder cases.  It is therefore used here as a practical diagnostic of adaptivity
+quality rather than as a separate replacement for the main coverage guarantee.
 
 In the present implementation, both conformal variants are calibrated on the same
 2\,000-clip validation split that is also used for CatBoost early stopping, and
@@ -1308,7 +1310,9 @@ features show greater trait-specific variation.
 \label{sec:conformal_results}
 
 Table~\ref{tab:conformal_results} reports the conformal prediction evaluation on
-the test set ($\alpha = 0.10$, nominal target: 90\% coverage) for both methods.
+the test set ($\alpha = 0.10$, nominal target: 90\% coverage) for the two
+conformal variants used in this thesis: constant-width split conformal and
+adaptive split conformal.
 
 \begin{table}[ht]
 \centering
@@ -1322,38 +1326,40 @@ the test set ($\alpha = 0.10$, nominal target: 90\% coverage) for both methods.
 \midrule
 \multirow{2}{*}{Openness}
   & Constant & 0.897 & 0.394 & 0.394 & 0.891 \\
-  & Adaptive & 0.910 & 0.535 & 0.497 & 0.700 \\
+  & Adaptive & 0.892 & 0.389 & 0.396 & 0.850 \\
 \multirow{2}{*}{Conscientiousness}
   & Constant & 0.909 & 0.427 & 0.427 & 0.887 \\
-  & Adaptive & 0.919 & 0.595 & 0.564 & 0.745 \\
+  & Adaptive & 0.907 & 0.429 & 0.434 & 0.858 \\
 \multirow{2}{*}{Extraversion}
   & Constant & 0.903 & 0.420 & 0.420 & 0.869 \\
-  & Adaptive & 0.917 & 0.576 & 0.532 & 0.715 \\
+  & Adaptive & 0.901 & 0.417 & 0.423 & 0.875 \\
 \multirow{2}{*}{Agreeableness}
   & Constant & 0.882 & 0.383 & 0.383 & 0.881 \\
-  & Adaptive & 0.887 & 0.511 & 0.463 & 0.688 \\
+  & Adaptive & 0.882 & 0.382 & 0.384 & 0.858 \\
 \multirow{2}{*}{Non-Neuroticism}
   & Constant & 0.900 & 0.417 & 0.417 & 0.894 \\
-  & Adaptive & 0.905 & 0.547 & 0.496 & 0.708 \\
+  & Adaptive & 0.899 & 0.417 & 0.419 & 0.868 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \textbf{Coverage.}
-Both methods achieve empirical coverage close to or above the nominal 90\% target
-for all traits.  The constant-width method stays within $\pm$1.8\% of the target
-across all traits, with Agreeableness being the sole shortfall at 88.2\%---well
-within the finite-sample tolerance expected from the conformal
-guarantee~\cite{angelopoulos2021gentle}.  The adaptive method slightly exceeds
-the target for most traits (91--92\%), which is consistent: wider intervals
-over-cover by design when the virtual ensemble uncertainty estimate is not a
-perfect proxy for true difficulty.
+Both methods achieve empirical coverage close to the nominal 90\% target for all
+traits.  The constant-width method ranges from 88.2\% to 90.9\% coverage, while
+the adaptive method ranges from 88.2\% to 90.7\%.  Thus, both variants are
+globally well calibrated on the test split, and neither method shows a decisive
+coverage advantage.  Agreeableness is the only trait that remains visibly below
+target for both methods, but the deviation is still plausible under the
+finite-sample tolerance of split conformal prediction~\cite{angelopoulos2021gentle}.
 
 \textbf{Interval width.}
-The constant-width method produces intervals of mean width 0.383--0.427, all
-substantially narrower than the adaptive variant (0.511--0.595 mean width).
-This is the key trade-off: the adaptive method pays a width premium of
-approximately 35\% to achieve marginally higher coverage.
+The interval widths are also very similar.  Constant-width intervals have mean
+width between 0.383 and 0.427, while adaptive intervals fall between 0.382 and
+0.429.  The adaptive method therefore does not pay a large width penalty in the
+current implementation, but it also does not buy a clear gain in coverage.  The
+practical conclusion is that adaptive conformal behaves much like the constant
+baseline on this dataset rather than providing a distinctly more informative
+uncertainty model.
 Figure~\ref{fig:conformal_summary} visualises this trade-off across all five
 traits.
 
@@ -1363,8 +1369,9 @@ traits.
   \caption{Constant vs.\ adaptive conformal prediction on the test set.
     \textit{Left:} Empirical coverage for both methods; dashed line marks the
     90\% target.
-    \textit{Right:} Mean interval width.  The adaptive method achieves slightly
-    higher coverage at the cost of substantially wider intervals.}
+    \textit{Right:} Mean interval width.  In the current run, the two methods
+    are very close on both coverage and width, so the adaptive variant does not
+    deliver a strong practical advantage over the constant-width baseline.}
   \label{fig:conformal_summary}
 \end{figure}
 
@@ -1372,12 +1379,13 @@ traits.
 The SSC metric reveals an important qualitative difference between the two
 methods.  Constant intervals, by construction, have SSC equal to overall
 coverage (since all intervals have the same width, there is no stratification
-effect).  Adaptive intervals show SSC between 0.688 and 0.745---markedly lower
-than the overall coverage---indicating that samples assigned narrow intervals
-are covered at a significantly lower rate than those assigned wide intervals.
-This means the virtual ensemble uncertainty estimate is not accurately ranking
-samples by their true predictive difficulty: it sometimes produces narrow
-intervals for hard samples and wide intervals for easy ones.  This is a known
+effect).  Adaptive intervals show SSC between 0.850 and 0.875, which is lower
+than the corresponding overall coverage but not catastrophically so.  This means
+the virtual ensemble uncertainty estimate carries some information about sample
+difficulty, but not enough to produce clearly superior sample-dependent
+intervals.  In other words, the adaptive method remains valid on average, yet
+its width allocation is only moderately aligned with true predictive difficulty.
+This is a known
 limitation of virtual-ensemble-based uncertainty in gradient boosting
 models~\cite{prokhorenkova2018catboost}, and motivates the use of a dedicated
 residual model or conformal risk control as a future improvement.
@@ -1412,10 +1420,10 @@ extremes where the virtual ensemble disagrees more.
 Figure~\ref{fig:adaptive_widths} shows the histogram of adaptive interval widths
 across test samples for each trait.  The distributions are right-skewed with a
 hard left boundary imposed by clipping at $[0,1]$.  Most intervals cluster
-between 0.35 and 0.45 for all traits, but a long right tail of wide intervals
-(up to $\approx$0.6) inflates the mean width relative to the median.
-Conscientiousness has the widest tail, consistent with its highest mean width
-in Table~\ref{tab:conformal_results}.
+between approximately 0.35 and 0.45 for all traits, with only a mild right
+tail.  The mean and median widths remain very close, which is consistent with
+the small difference between the constant and adaptive summaries in
+Table~\ref{tab:conformal_results}.
 
 \begin{figure}[H]
   \centering
@@ -1425,26 +1433,6 @@ in Table~\ref{tab:conformal_results}.
     distributions reflect the virtual ensemble producing high uncertainty for
     a minority of samples.}
   \label{fig:adaptive_widths}
-\end{figure}
-
-\textbf{Interval width vs.\ residual (adaptive method).}
-For an ideal adaptive predictor, interval width should increase monotonically
-with the actual prediction error.  Figure~\ref{fig:width_vs_residual} shows
-this relationship for Openness.  While there is a modest positive correlation
-(wider intervals tend to coincide with larger residuals), the scatter is
-substantial: many large-residual samples receive near-median-width intervals,
-and some small-residual samples receive wide ones.  This confirms that the
-virtual ensemble uncertainty is informative but imperfect as a difficulty
-proxy, explaining the reduced SSC observed in Table~\ref{tab:conformal_results}.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.7\textwidth]{conformal_interval_vs_residual_openness.png}
-  \caption{Adaptive interval width vs.\ actual absolute residual $|y - \hat{y}|$
-    for Openness.  The dashed line marks width $= 2 \times$ residual (perfect
-    coverage boundary).  The weak correlation indicates the virtual ensemble
-    uncertainty is an imperfect proxy for true prediction difficulty.}
-  \label{fig:width_vs_residual}
 \end{figure}
 
 \textbf{Calibration sensitivity.}
@@ -1783,9 +1771,10 @@ Three aspects of our methodology deserve particular emphasis:
 
   \item \textbf{Calibrated uncertainty.}  The conformal wrapper transforms opaque
     point predictions into statistically valid intervals at no additional training
-    cost and without distributional assumptions, which is practically important for
-    high-stakes applications such as HR screening or clinical
-    monitoring~\cite{angelopoulos2021gentle}.
+    cost and without distributional assumptions, which is practically important
+    in research settings where communicating predictive uncertainty is essential
+    and in any future high-stakes context where such systems would require
+    especially cautious interpretation and human oversight~\cite{angelopoulos2021gentle}.
 
   \item \textbf{Reproducibility.}  The entire pipeline relies on a standardised
     feature set (eGeMAPSv02), an openly documented model (CatBoost with
@@ -1838,7 +1827,7 @@ Building on the present work, several directions merit investigation:
   \item \textbf{Multi-task learning.}  Training a single model to predict all five
     traits jointly, with shared lower layers and trait-specific heads, may allow
     the model to exploit correlations between traits (e.g., Extraversion and
-    non-Neuroticism) and improve generalisation.
+    Non-Neuroticism) and improve generalisation.
 
   \item \textbf{Audio-visual fusion.}  Combining the audio predictions with a
     visual personality encoder would likely yield substantial gains, as the
@@ -1859,223 +1848,7 @@ Building on the present work, several directions merit investigation:
 % ================================================================
 % BIBLIOGRAPHY
 % ================================================================
-\bibliographystyle{plain}
-\begin{thebibliography}{99}
-
-% ── Personality computing surveys ──────────────────────────────
-\bibitem{vinciarelli2014survey}
-A.~Vinciarelli and G.~Mohammadi,
-``A survey of personality computing,''
-\textit{IEEE Transactions on Affective Computing},
-vol.~5, no.~3, pp.~273--291, 2014.
-
-\bibitem{vinciarelli2014more}
-A.~Vinciarelli and G.~Mohammadi,
-``More personality in personality computing,''
-\textit{IEEE Transactions on Affective Computing},
-vol.~5, no.~3, pp.~297--300, 2014.
-
-% ── Big Five / Personality psychology ─────────────────────────
-\bibitem{costa1992neo}
-P.~T. Costa and R.~R. McCrae,
-\textit{Revised NEO Personality Inventory (NEO-PI-R) and NEO Five-Factor Inventory (NEO-FFI) Professional Manual}.
-Odessa, FL: Psychological Assessment Resources, 1992.
-
-\bibitem{john1999big}
-O.~P. John and S.~Srivastava,
-``The Big Five trait taxonomy: History, measurement, and theoretical perspectives,''
-in \textit{Handbook of Personality: Theory and Research}
-(L.~A. Pervin and O.~P. John, eds.), pp.~102--138,
-New York: Guilford Press, 2nd~ed., 1999.
-
-\bibitem{rammstedt2007bfi}
-B.~Rammstedt and O.~P. John,
-``Measuring personality in one minute or less: A 10-item short version of the Big Five Inventory in English and German,''
-\textit{Journal of Research in Personality},
-vol.~41, no.~1, pp.~203--212, 2007.
-
-\bibitem{goldberg1990alternative}
-L.~R. Goldberg,
-``An alternative `description of personality': The Big-Five factor structure,''
-\textit{Journal of Personality and Social Psychology},
-vol.~59, no.~6, pp.~1216--1229, 1990.
-
-\bibitem{mccrae1985updating}
-R.~R. McCrae and P.~T. Costa,
-``Updating Norman's `adequate taxonomy': Intelligence and personality dimensions in natural language and in questionnaires,''
-\textit{Journal of Personality and Social Psychology},
-vol.~49, no.~3, pp.~710--721, 1985.
-
-\bibitem{allport1936trait}
-G.~W. Allport and H.~S. Odbert,
-``Trait-names: A psycho-lexical study,''
-\textit{Psychological Monographs},
-vol.~47, no.~1, pp.~i--171, 1936.
-
-\bibitem{cattell1970handbook}
-R.~B. Cattell, H.~W. Eber, and M.~M. Tatsuoka,
-\textit{Handbook for the Sixteen Personality Factor Questionnaire (16PF)}.
-Champaign, IL: Institute for Personality and Ability Testing, 1970.
-
-\bibitem{tupes1961recurrent}
-E.~C. Tupes and R.~E. Christal,
-``Recurrent personality factors based on trait ratings,''
-Tech. Rep. 61-97, USAF ASD Technical Report, Lackland Air Force Base, TX, 1961.
-
-\bibitem{mccrae2014openness}
-R.~R. McCrae and D.~M. Greenberg,
-``Openness to experience,''
-in \textit{Measures of Personality and Social Psychological Constructs}
-(G.~J. Boyle, D.~H. Saklofske, and G.~Matthews, eds.), pp.~145--172,
-Academic Press, 2014.
-
-\bibitem{roberts2009conscientiousness}
-B.~W. Roberts, J.~J. Jackson, J.~V. Fayard, G.~Edmonds, and J.~Meints,
-``Conscientiousness,''
-\textit{Handbook of Individual Differences in Social Behavior},
-pp.~369--381, 2009.
-
-\bibitem{wilmot2022agreeableness}
-M.~P. Wilmot and D.~S. Ones,
-``Agreeableness and its consequences: A quantitative review of meta-analytic findings,''
-\textit{Personality and Social Psychology Review},
-vol.~26, no.~3, pp.~242--280, 2022.
-
-\bibitem{widiger2009neuroticism}
-T.~A. Widiger,
-``Neuroticism,''
-in \textit{Handbook of Individual Differences in Social Behavior}
-(M.~R. Leary and R.~H. Hoyle, eds.), pp.~129--146,
-New York: Guilford Press, 2009.
-
-\bibitem{eysenck1992four}
-H.~J. Eysenck,
-``Four ways five factors are not basic,''
-\textit{Personality and Individual Differences},
-vol.~13, no.~6, pp.~667--673, 1992.
-
-\bibitem{zuckerman1993comparison}
-M.~Zuckerman, D.~M. Kuhlman, J.~Joireman, P.~Teta, and M.~Kraft,
-``A comparison of three structural models for personality: The Big Three, the Big Five, and the Alternative Five,''
-\textit{Journal of Personality and Social Psychology},
-vol.~65, no.~4, pp.~757--768, 1993.
-
-% ── Acoustic features / speech analysis ───────────────────────
-\bibitem{mohammadi2012automatic}
-G.~Mohammadi and A.~Vinciarelli,
-``Automatic personality perception: Prediction of trait attribution based on prosodic features,''
-\textit{IEEE Transactions on Affective Computing},
-vol.~3, no.~3, pp.~273--284, 2012.
-
-\bibitem{vinciarelli2012nonverbal}
-A.~Vinciarelli, H.~Salamin, A.~Polychroniou, G.~Mohammadi, and A.~Origlia,
-``From nonverbal cues to perception: Personality and social attractiveness,''
-in \textit{Cognitive Behavioural Systems},
-Lecture Notes in Computer Science, pp.~60--72, Springer, 2012.
-
-\bibitem{schuller2014survey}
-B.~Schuller, S.~Steidl, A.~Batliner, E.~N\"{o}th, A.~Vinciarelli, F.~Burkhardt,
-R.~van Son, F.~Weninger, F.~Eyben, T.~Bocklet, and B.~Weiss,
-``A survey on perceived speaker traits: Personality, likability, pathology, and the first challenge,''
-\textit{Computer Speech and Language}, 2014. Preprint submitted June~26, 2014.
-
-\bibitem{eyben2016gemaps}
-F.~Eyben, K.~R. Scherer, B.~W. Schuller, J.~Sundberg, E.~Andr\'{e}, C.~Busso,
-L.~Y. Devillers, J.~Epps, P.~Laukka, S.~S. Narayanan, et~al.,
-``The Geneva minimalistic acoustic parameter set (GeMAPS) for voice research and affective computing,''
-\textit{IEEE Transactions on Affective Computing},
-vol.~7, no.~2, pp.~190--202, 2016.
-
-\bibitem{eyben2010opensmile}
-F.~Eyben, M.~W\"{o}llmer, and B.~Schuller,
-``openSMILE: The Munich versatile and fast open-source audio feature extractor,''
-in \textit{Proceedings of the 18th ACM International Conference on Multimedia},
-pp.~1459--1462, ACM, 2010.
-
-\bibitem{guidi2019analysis}
-A.~Guidi, C.~Gentili, E.~P. Scilingo, and N.~Vanello,
-``Analysis of speech features and personality traits,''
-\textit{Biomedical Signal Processing and Control},
-vol.~51, pp.~1--7, 2019.
-
-\bibitem{lee2021speech}
-S.~Lee, J.~Park, and D.~Um,
-``Speech characteristics as indicators of personality traits,''
-\textit{Applied Sciences},
-vol.~11, no.~18, p.~8776, 2021.
-
-\bibitem{gilpin2018perception}
-L.~H. Gilpin, D.~M. Olson, and T.~Alrashed,
-``Perception of speaker personality traits using speech signals,''
-in \textit{CHI~'18 Extended Abstracts of the 2018 CHI Conference on Human Factors in Computing Systems},
-ACM, New York, NY, USA, 2018.
-
-% ── ChaLearn First Impressions dataset ────────────────────────
-\bibitem{escalante2016chalearn}
-H.~J. Escalante, V.~Ponce-L\'{o}pez, J.~Wan, M.~A. Riegler, B.~Chen, A.~Clap\'{e}s,
-S.~Escalera, I.~Guyon, X.~Bar\'{o}, P.~Halvorsen, et~al.,
-``ChaLearn joint contest on multimedia challenges beyond visual analysis: An overview,''
-in \textit{2016 23rd International Conference on Pattern Recognition (ICPR)},
-pp.~67--73, IEEE, 2016.
-
-\bibitem{escalante2022modeling}
-H.~J. Escalante, H.~Kaya, A.~A. Salah, S.~Escalera, Y.~Gucluturk, U.~Guclu,
-X.~Bar\'{o}, I.~Guyon, J.~C.~S. Jacques~Junior, M.~Madadi, et~al.,
-``Modeling, recognizing, and explaining apparent personality from videos,''
-\textit{IEEE Transactions on Affective Computing},
-vol.~13, no.~2, pp.~894--911, 2022.
-
-\bibitem{jacquesjunior2021person}
-J.~C.~S. Jacques~Junior, A.~Lapedriza, C.~Palmero, X.~Bar\'{o}, and S.~Escalera,
-``Person perception biases exposed: Revisiting the First Impressions dataset,''
-in \textit{Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) Workshops},
-pp.~13--21, 2021.
-
-\bibitem{chalearn2016data}
-ChaLearn LAP Organizers,
-``ChaLearn First Impressions (FI) dataset description,''
-\url{https://gesture.chalearn.org/icpr2016_contest/data_description}, 2016.
-Accessed: 2026-04-10.
-
-% ── Machine learning methods ──────────────────────────────────
-\bibitem{prokhorenkova2018catboost}
-L.~Prokhorenkova, G.~Gusev, A.~Vorobev, A.~V. Dorogush, and A.~Gulin,
-``CatBoost: Unbiased boosting with categorical features,''
-in \textit{Advances in Neural Information Processing Systems},
-vol.~31, pp.~6638--6648, 2018.
-
-\bibitem{angelopoulos2021gentle}
-A.~N. Angelopoulos and S.~Bates,
-``Conformal prediction: A gentle introduction,''
-\textit{Foundations and Trends in Machine Learning},
-vol.~16, no.~4, pp.~494--591, 2023.
-
-\bibitem{lin1989concordance}
-L.~I. Lin,
-``A concordance correlation coefficient to evaluate reproducibility,''
-\textit{Biometrics},
-vol.~45, no.~1, pp.~255--268, 1989.
-
-% ── Text-based APR ────────────────────────────────────────────
-\bibitem{mairesse2007using}
-F.~Mairesse, M.~A. Walker, M.~R. Mehl, and R.~K. Moore,
-``Using linguistic cues for the automatic recognition of personality in conversation and text,''
-\textit{Journal of Artificial Intelligence Research},
-vol.~30, pp.~457--500, 2007.
-
-\bibitem{schwartz2013personality}
-H.~A. Schwartz, J.~C. Eichstaedt, M.~L. Kern, L.~Dziurzynski, S.~M. Ramones,
-M.~Agrawal, A.~Shah, M.~Kosinski, D.~Stillwell, M.~E. Seligman, and L.~H. Ungar,
-``Personality, gender, and age in the language of social media: The open-vocabulary approach,''
-\textit{PLOS ONE},
-vol.~8, no.~9, e73791, 2013.
-
-\bibitem{majumder2017deep}
-N.~Majumder, S.~Poria, A.~Gelbukh, and E.~Cambria,
-``Deep learning-based document modeling for personality detection from text,''
-\textit{IEEE Intelligent Systems},
-vol.~32, no.~2, pp.~74--79, 2017.
-
-\end{thebibliography}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 \end{document}
