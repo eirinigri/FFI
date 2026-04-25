@@ -1,0 +1,1381 @@
+\documentclass[12pt,a4paper]{report}
+
+% ─────────────────────────────────────────────────────────────────
+% Packages
+% ─────────────────────────────────────────────────────────────────
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage{microtype}
+\usepackage{array}
+
+% ─────────────────────────────────────────────────────────────────
+% Page style
+% ─────────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\thepage}
+\lhead{\textit{Personality Detection from Speech}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ─────────────────────────────────────────────────────────────────
+% Hyperlinks
+% ─────────────────────────────────────────────────────────────────
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+% ─────────────────────────────────────────────────────────────────
+% Convenience: missing-citation placeholder
+% ─────────────────────────────────────────────────────────────────
+\newcommand{\missingcite}{\textbf{[?]}}
+
+% ─────────────────────────────────────────────────────────────────
+% CCC macro
+% ─────────────────────────────────────────────────────────────────
+\newcommand{\ccc}{\ensuremath{\rho_c}}
+
+\begin{document}
+
+% ================================================================
+% TITLE PAGE
+% ================================================================
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+
+{\Huge\bfseries Personality Detection from Speech}
+
+\vspace{1.5cm}
+
+{\Large Irene Griniezaki}
+
+\vspace{1cm}
+
+{\large Bachelor's Thesis}\\[0.4em]
+{\large Department of Computer Science}\\[0.4em]
+{\large University of Crete}
+
+\vspace{2cm}
+
+{\large Advisor: Dr George P.\ Kafentzis}
+
+\vfill
+
+{\large April 21, 2026}
+\end{titlepage}
+
+% ================================================================
+% FRONT MATTER
+% ================================================================
+\pagenumbering{roman}
+
+% ── Abstract ────────────────────────────────────────────────────
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+The convergence of affective computing, linguistics, and machine learning has
+made automatic personality analysis an active research area with broad
+applications in human--computer interaction, social robotics, and HR
+technology.  The \emph{Big Five} (Five-Factor Model) of personality---Openness,
+Conscientiousness, Extraversion, Agreeableness, and Neuroticism---provides the
+dominant framework for measuring individual differences and serves as the
+label space for most personality computing benchmarks~\cite{vinciarelli2014survey,john1999big}.
+
+In this thesis we address \emph{Automatic Personality Perception} (APP) from
+speech: given a short audio clip, we predict the apparent Big Five trait scores
+attributed to the speaker by crowd-sourced observers, without any access to
+video or text.  We use the ChaLearn First Impressions V2 dataset, a large-scale
+corpus of 10\,000 YouTube clips annotated via Amazon Mechanical Turk and a
+Bradley--Terry--Luce pairwise ranking model~\cite{escalante2022modeling}.
+
+Our approach extracts 88-dimensional utterance-level acoustic feature vectors
+using the eGeMAPSv02 configuration of the openSMILE toolkit~\cite{eyben2016gemaps},
+and trains five independent CatBoost regression models---one per trait---using
+5-fold cross-validation and early stopping on the held-out validation
+set~\cite{prokhorenkova2018catboost}.  We then wrap each point predictor with
+split conformal prediction to obtain calibrated 90\% prediction
+intervals~\cite{angelopoulos2021gentle}.
+
+On the official test partition (2\,000 clips) the models achieve concordance
+correlation coefficients (CCC) of 0.457, 0.434, 0.451, 0.315, and 0.475 for
+Openness, Conscientiousness, Extraversion, Agreeableness, and Neuroticism
+respectively.  The conformal wrappers deliver empirical coverages between
+88.2\% and 90.9\%, closely matching the nominal 90\% target with mean interval
+widths in the range 0.383--0.427 on the $[0,1]$ label scale.  Personality traits
+are easier to predict from speech signals, with Neuroticism and Openness being
+the most predictable, while Agreeableness proves the hardest to infer from
+vocal cues alone.
+
+\vspace{1em}
+\noindent\textbf{Keywords:} apparent personality prediction, speech, Big Five,
+eGeMAPS, CatBoost, conformal prediction, uncertainty quantification.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+% ================================================================
+% MAIN MATTER
+% ================================================================
+\cleardoublepage
+\pagenumbering{arabic}
+
+% ================================================================
+\chapter{Introduction}
+% ================================================================
+
+\section*{}\addcontentsline{toc}{section}{Personality Computing}
+\subsection*{Personality Computing}
+
+Personality computing is an emerging research area at the intersection of
+psychology, signal processing, and machine learning that aims to automatically
+handle human personality in computational systems~\cite{vinciarelli2014survey,vinciarelli2014more}.
+Broadly, it encompasses methods for inferring, modelling, and generating personality
+traits from observable behaviour such as language use, vocal cues, facial
+expressions, and interaction patterns~\cite{vinciarelli2014survey}.
+
+Literature distinguishes three core problems: Automatic Personality Recognition
+(APR), Automatic Personality Perception (APP), and Automatic Personality Synthesis
+(APS)~\cite{vinciarelli2014survey,vinciarelli2014more}.  APR refers to the inference
+of an individual's true personality from behavioural evidence, where ground-truth
+labels are obtained from self-report inventories such as the NEO-PI-R, NEO-FFI,
+or BFI~\cite{costa1992neo,john1999big}.  Here the goal is to predict these
+self-assessed trait scores, often along the Big Five dimensions, from distal cues
+like written text, social media activity, speech, or physiological signals.
+
+In contrast, APP focuses on \emph{perceived} personality, i.e., the traits that
+observers attribute to a person based on how they look or sound, rather than on
+that person's own self-reports~\cite{vinciarelli2014survey}.  Ground truth in APP
+is obtained from ratings provided by multiple judges (e.g., via BFI-10 or similar
+instruments), which are aggregated into continuous or categorical scores reflecting
+apparent personality impressions~\cite{rammstedt2007bfi,mohammadi2012automatic}.
+APP thus models the attribution side of the Brunswik lens, mapping proximal cues
+(what observers actually perceive, such as voice quality or speaking style) to
+personality impressions~\cite{vinciarelli2012nonverbal,schuller2014survey}.  APS,
+finally, deals with generating artificial personalities in embodied agents or user
+interfaces so that machines can display consistent, human-like trait
+profiles~\cite{vinciarelli2014survey}.
+
+In this thesis we address the APP problem from speech: we aim to predict apparent
+Big Five trait scores from short audio segments, using as ground truth the
+crowd-sourced ratings provided in the ChaLearn First Impressions V2
+dataset~\cite{escalante2016chalearn,escalante2022modeling}.  We focus exclusively
+on the audio modality and frame the task as a continuous regression problem, where
+utterance-level eGeMAPSv02 acoustic features are mapped to apparent personality
+scores via gradient-boosted decision trees (CatBoost), and we complement these
+point predictions with conformal prediction to obtain calibrated uncertainty
+intervals~\cite{eyben2016gemaps,prokhorenkova2018catboost,angelopoulos2021gentle}.
+
+Based on this setup, the present work addresses the following research questions:
+
+\begin{itemize}
+  \item How accurately can we predict apparent Big Five traits from short speech
+    segments using eGeMAPS features and CatBoost regressors on the First
+    Impressions dataset?
+  \item Which personality traits are more, and which are less, predictable from
+    speech alone, and how do these patterns compare with findings from previous
+    speech-based APP studies~\cite{mohammadi2012automatic,schuller2014survey,
+    guidi2019analysis,lee2021speech}?
+  \item Can conformal prediction provide reliably calibrated uncertainty intervals
+    around apparent personality predictions, and what is the trade-off between
+    interval width and empirical coverage for each trait~\cite{angelopoulos2021gentle}?
+\end{itemize}
+
+% ================================================================
+\chapter{Related Work}
+% ================================================================
+
+\subsection*{Personality Psychology}
+
+\subsubsection*{The Big Five Model}
+
+The ``Big Five'' or Five-Factor Model (FFM) is one of the most widely adopted
+frameworks for describing human personality, with major contributions from Goldberg
+and colleagues, as well as McCrae and Costa~\cite{goldberg1990alternative,mccrae1985updating}.
+The model grew out of lexical studies that systematically examined
+personality-descriptive adjectives in natural language, under the assumption that
+the most important individual differences become encoded in everyday vocabulary over
+time~\cite{allport1936trait}.  Building on this lexical foundation, Cattell and
+collaborators applied factor analysis to large adjective sets and developed the 16
+Personality Factors (16PF), which were later refined through successive
+revisions~\cite{cattell1970handbook}.  Subsequent work by Tupes and Christal
+consistently recovered a five-factor structure, a result that strongly influenced
+Costa and McCrae in the development of the NEO Personality Inventory and the modern
+formulation of the Five-Factor Model~\cite{costa1992neo,tupes1961recurrent}.
+
+In their 1992 model, Costa and McCrae formally defined five broad dimensions:
+Openness to Experience, Conscientiousness, Extraversion, Agreeableness, and
+Neuroticism, and organised each trait into six narrower facets capturing more
+specific tendencies within the global domains~\cite{costa1992neo}.  A concise
+overview of these five traits is given in Table~\ref{tab:bigfive}~\cite{john1999big}.
+Openness (to Experience) is typically associated with curiosity, cognitive
+flexibility, imagination, and appreciation of novelty and
+aesthetics~\cite{costa1992neo,mccrae2014openness}.  Conscientiousness reflects
+self-discipline, organisation, reliability, and a preference for planned rather than
+spontaneous behaviour~\cite{costa1992neo,john1999big,roberts2009conscientiousness}.
+Extraversion is characterised by sociability, positive affect, assertiveness, and a
+tendency to seek out and enjoy interpersonal
+engagement~\cite{costa1992neo,john1999big}.  Agreeableness captures interpersonal
+warmth, trust, altruism, and a general tendency toward cooperation and concern for
+others~\cite{costa1992neo,john1999big,wilmot2022agreeableness}.  Finally,
+Neuroticism represents emotional instability and the propensity to experience
+anxiety, negative affective states, and difficulties with stress regulation and
+impulse control~\cite{costa1992neo,john1999big,widiger2009neuroticism}.
+
+\begin{table}[ht]
+\centering
+\caption{Overview of the Big Five personality traits.}
+\label{tab:bigfive}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lp{6.5cm}p{4.5cm}}
+\toprule
+\textbf{Trait} & \textbf{Short description} & \textbf{Example adjectives} \\
+\midrule
+Openness & Curiosity, imagination, and preference for novelty, ideas, and aesthetics.
+  & imaginative, curious, original, insightful \\
+Conscientiousness & Self-discipline, organisation, reliability, and goal-directed behaviour.
+  & organized, dependable, careful, responsible \\
+Extraversion & Sociability, activity, positive emotionality, and tendency to seek stimulation and company of others.
+  & talkative, energetic, outgoing, assertive \\
+Agreeableness & Interpersonal warmth, trust, altruism, and a tendency toward cooperation and concern for others.
+  & kind, sympathetic, trusting, helpful \\
+Neuroticism & Emotional instability and proneness to anxiety, tension, and negative affect.
+  & anxious, insecure, moody, easily upset \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{Critiques and Alternatives to the Big Five}
+
+Despite its widespread adoption, the Five-Factor Model (FFM) is not without critics.
+Some authors argue that five broad dimensions are too few to capture the full
+complexity of human personality, pointing to residual structure at the facet and
+narrower-trait level that is not fully explained by the Big Five
+domains~\cite{john1999big,widiger2009neuroticism}.  Others contend that five factors
+may in fact be too many, and that a smaller set of higher-order dimensions could
+provide a more parsimonious representation of personality~\cite{john1999big}.
+A further line of criticism questions whether the Big Five reflect genuine
+psychological structures or are instead cognitive artefacts arising from the way
+lay perceivers organise trait information when making judgments about themselves and
+others~\cite{john1999big,goldberg1990alternative}.  These debates highlight that,
+although the FFM is empirically robust and practically useful, it should not be seen
+as an exhaustive or final taxonomy of personality variation~\cite{costa1992neo}.
+
+Alternative trait models have been proposed that differ in both the number and
+definition of factors.  Three-factor models in the tradition of Eysenck emphasise
+Neuroticism, Extraversion, and Psychoticism as fundamental
+dimensions~\cite{eysenck1992four}, whereas other approaches have advocated an
+``Alternative Five'' that partially reorganises the Big Five into biologically
+oriented traits such as Impulsive Sensation Seeking and
+Aggression--Hostility~\cite{zuckerman1993comparison}.  These perspectives
+underscore that personality structure can be described at multiple levels of
+abstraction (from narrow facets to broad meta-traits), and that different models
+may be more or less appropriate depending on the theoretical focus (e.g., biological
+bases, clinical outcomes, or social behaviour)~\cite{roberts2009conscientiousness,
+wilmot2022agreeableness,widiger2009neuroticism}.  Moreover, meta-analytic work on
+individual traits such as Conscientiousness, Agreeableness, and Neuroticism shows
+substantial heterogeneity in their correlates and consequences, suggesting that
+important nuance exists below the level of the Big Five
+domains~\cite{roberts2009conscientiousness,wilmot2022agreeableness,widiger2009neuroticism}.
+
+In this thesis, the Big Five framework is adopted primarily for reasons of
+comparability and integration with existing research.  Within contemporary
+personality psychology, the FFM remains the dominant paradigm and a common reference
+system against which alternative models are calibrated~\cite{costa1992neo,john1999big}.
+Likewise, the vast majority of work in personality computing, including surveys and
+benchmark datasets for personality recognition and perception from speech and other
+modalities, is formulated in terms of Big Five traits~\cite{vinciarelli2014survey,
+vinciarelli2014more,mohammadi2012automatic,schuller2014survey}.  Using the Big Five
+therefore facilitates direct comparison with prior studies and allows the present
+work to build on established measurement instruments and empirical findings, while
+acknowledging that other trait models may capture complementary aspects of personality
+not addressed here~\cite{guidi2019analysis,lee2021speech}.
+
+% ----------------------------------------------------------------
+\section{Related Work}
+% ----------------------------------------------------------------
+
+\subsection{Acoustic Features for Speech Analysis}
+
+\subsubsection*{GeMAPS and eGeMAPS Overview}
+
+In speech-based affective computing and personality computing, a central design
+choice is the set of acoustic features used to represent each
+utterance~\cite{vinciarelli2014survey,schuller2014survey}.  Large, brute-force
+feature sets with hundreds or thousands of low-level descriptors have been popular
+in paralinguistic challenges, but they can make results difficult to interpret and
+hinder comparability across studies~\cite{eyben2016gemaps}.  To address this,
+Eyben et al.\ proposed the Geneva Minimalistic Acoustic Parameter Set (GeMAPS)
+and its extended variant eGeMAPS as standardised, theory-driven collections of
+features for voice research and affective computing~\cite{eyben2016gemaps}.
+
+In this thesis we adopt the eGeMAPSv02 configuration provided by the openSMILE
+toolkit, which yields 88 utterance-level acoustic parameters per
+clip~\cite{eyben2016gemaps}.  The selection of these parameters was guided by three
+main criteria~\cite{eyben2016gemaps}:
+\begin{itemize}
+  \item Theoretical relevance to voice production and perception;
+  \item Empirical effectiveness in previous paralinguistic studies (emotion, affect,
+    and personality);
+  \item Practicality for large-scale experiments.
+\end{itemize}
+Using eGeMAPSv02 allows our work to be directly comparable to other studies in
+affective computing and personality prediction from speech that rely on the same
+standardised feature set~\cite{guidi2019analysis,lee2021speech}.
+
+The GeMAPS/eGeMAPS framework organises features into several groups that capture
+complementary aspects of vocal behaviour, many of which have been linked to
+personality impressions in prior work~\cite{mohammadi2012automatic,guidi2019analysis}.
+Table~\ref{tab:gemaps_groups} summarises the main groups and their intuitive
+interpretation.
+
+\begin{table}[ht]
+\centering
+\caption{Main GeMAPS/eGeMAPS feature groups and their interpretation~\cite{eyben2016gemaps,mohammadi2012automatic,schuller2014survey}.}
+\label{tab:gemaps_groups}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lp{5.5cm}p{5cm}}
+\toprule
+\textbf{Group} & \textbf{Example features} & \textbf{Interpretation / relevance} \\
+\midrule
+Prosodic & F0 mean, F0 variability, energy, speaking rate
+  & Vocal activation and arousal; often related to perceived Extraversion, Dominance, and Competence~\cite{mohammadi2012automatic,lee2021speech}. \\
+Voice quality & Jitter, shimmer, HNR, harmonic differences (H1--H2, H1--A3)
+  & Breathiness, tenseness, roughness; can affect impressions of Agreeableness, Neuroticism, and likability~\cite{schuller2014survey,guidi2019analysis}. \\
+Spectral balance & Alpha ratio, Hammarberg index, spectral slope, formant energies
+  & Distribution of energy across bands; related to brightness vs.\ darkness of the voice and perceived warmth or harshness~\cite{schuller2014survey,eyben2016gemaps}. \\
+Cepstral (MFCCs) & MFCC 1--4, spectral flux
+  & Overall spectral shape and timbre; capture aspects of articulation and resonance beyond simple prosodic cues~\cite{eyben2016gemaps,guidi2019analysis}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{GeMAPS: The Minimalistic Set}
+
+The baseline GeMAPS set contains 18 low-level descriptors (LLDs) organised into
+three main parameter groups~\cite{eyben2016gemaps}.
+
+\begin{itemize}
+  \item \textbf{Frequency-related:}
+    \begin{itemize}
+      \item Pitch (logarithmic F0 on a semitone scale starting at 27.5~Hz),
+      \item Jitter (cycle-to-cycle perturbations of F0),
+      \item Formant 1--3 centre frequencies,
+      \item Formant 1 bandwidth.
+    \end{itemize}
+  \item \textbf{Energy / amplitude-related:}
+    \begin{itemize}
+      \item Shimmer (cycle-to-cycle amplitude variation),
+      \item Loudness (perceptual intensity estimate from an auditory spectrum),
+      \item Harmonics-to-Noise Ratio (HNR; ratio of harmonic to noise-like energy).
+    \end{itemize}
+  \item \textbf{Spectral balance / voice quality:}
+    \begin{itemize}
+      \item Alpha ratio (energy 50--1000~Hz vs.\ 1--5~kHz),
+      \item Hammarberg index (strongest peak 0--2~kHz vs.\ 2--5~kHz),
+      \item Spectral slope in 0--500~Hz and 500--1500~Hz bands,
+      \item Relative energy at formants 1--3,
+      \item Harmonic differences H1--H2 and H1--A3.
+    \end{itemize}
+\end{itemize}
+
+\subsubsection*{eGeMAPS: The Extended Set}
+
+While GeMAPS focuses on a compact, highly interpretable subset of features,
+eGeMAPS extends this set with additional descriptors that have demonstrated utility
+in affective computing~\cite{eyben2016gemaps}.  In particular, eGeMAPS adds the
+following LLDs to the baseline set:
+\begin{itemize}
+  \item MFCC 1--4 (lower-order Mel-Frequency Cepstral Coefficients),
+  \item Spectral flux (frame-to-frame spectral difference),
+  \item Bandwidths of the second and third formants.
+\end{itemize}
+Together with a fixed set of statistical functionals (e.g., means, standard
+deviations, percentiles), this yields 88 utterance-level parameters per audio
+segment~\cite{eyben2016gemaps}.
+
+The lower-order MFCCs are especially important because they capture the global
+spectral shape and tilt, which are related to timbre, articulatory configuration,
+and aspects of voice quality rather than detailed phonetic
+content~\cite{eyben2016gemaps}.  Automatic feature selection studies have shown
+that such lower-order cepstral coefficients tend to be more informative for
+paralinguistic tasks (including emotion and personality recognition) than
+higher-order coefficients that primarily encode fine-grained spectral
+detail~\cite{eyben2016gemaps,guidi2019analysis}.  This motivates our use of the
+full eGeMAPSv02 set as a principled, compact representation of speech for apparent
+personality prediction.
+
+\subsubsection*{Links Between Acoustic Features and Big Five Traits}
+
+Several studies have reported consistent associations between specific acoustic
+patterns and Big Five traits.  Using the SSPNet Speaker Personality Corpus,
+Mohammadi and Vinciarelli found that higher mean F0, faster speaking rate, and
+greater energy are characteristic of speakers perceived as more extraverted,
+whereas slower, lower-energy speech is associated with lower
+Extraversion~\cite{mohammadi2012automatic}.  In the same corpus, brighter voices
+with higher spectral centroid and steeper spectral tilt tended to be rated as less
+agreeable, suggesting that spectral balance and voice quality contribute to
+impressions of warmth and cooperativeness~\cite{vinciarelli2012nonverbal}.  Guidi
+et al.\ reported that measures of jitter, shimmer, and HNR correlate with
+Neuroticism and related affective dispositions, indicating that irregular or noisy
+voice qualities may signal emotional instability~\cite{guidi2019analysis}.  Lee
+et al.\ further observed that increased F0 variability, higher energy, and certain
+spectral features were linked to higher Conscientiousness and Extraversion in
+controlled speech tasks, while more monotonous, low-energy speech was associated
+with lower scores on these traits~\cite{lee2021speech}.  Finally, Gilpin et al.\
+showed that manipulating prosodic cues such as pitch range and speaking rate in
+synthetic voices can systematically change perceived personality (e.g., making
+agents sound more confident or friendly), underlining the practical relevance of
+these acoustic dimensions for apparent personality in human--computer
+interaction~\cite{gilpin2018perception}.
+
+% ----------------------------------------------------------------
+\section{CatBoost Regressor}
+% ----------------------------------------------------------------
+
+CatBoost~\cite{prokhorenkova2018catboost} is a gradient boosting algorithm
+developed at Yandex Research that builds an ensemble of decision trees sequentially,
+each tree correcting the residuals of the preceding ensemble.  Relative to earlier
+gradient boosting implementations such as XGBoost and LightGBM, CatBoost introduces
+two key innovations: \emph{ordered boosting} and \emph{symmetric (oblivious)
+trees}~\cite{prokhorenkova2018catboost}.
+
+\textbf{Ordered boosting} addresses the prediction-shift problem inherent in
+classical gradient boosting, where the gradient estimates for a training sample
+are biased because the model being differentiated was partially fitted on that
+same sample.  CatBoost mitigates this by computing the gradient for sample~$i$
+using only a model trained on the preceding $i-1$ observations under a random
+permutation of the training set, thereby obtaining unbiased gradient
+estimates~\cite{prokhorenkova2018catboost}.
+
+\textbf{Symmetric trees} (also called oblivious trees) use the same split criterion
+at every node of the same depth, so the tree structure can be described by a single
+list of feature--threshold pairs---one per level.  This regularises the model
+against overfitting and permits efficient vectorised inference, while the depth
+parameter directly controls the tree complexity~\cite{prokhorenkova2018catboost}.
+
+CatBoost also natively handles categorical features by replacing them with
+target statistics computed in an ordered fashion (preventing
+leakage)~\cite{prokhorenkova2018catboost}.  Although all our eGeMAPS features are
+continuous, this property makes CatBoost a robust choice for structured data tasks.
+In practice, CatBoost delivers competitive performance on tabular data with a
+relatively small number of hyperparameters compared to many deep learning
+alternatives, which makes it well-suited to the moderate-scale regression task
+studied here.
+
+% ----------------------------------------------------------------
+\section{Conformal Prediction}
+% ----------------------------------------------------------------
+
+Conformal prediction is a framework for constructing prediction sets (or intervals,
+in regression) that are guaranteed to contain the true label with a user-specified
+probability, under the sole assumption that the calibration and test samples are
+exchangeable~\cite{angelopoulos2021gentle}.  Unlike Bayesian credible intervals or
+heuristic confidence estimates, conformal intervals carry a finite-sample,
+distribution-free coverage guarantee.
+
+\textbf{Split conformal regression.}  In the \emph{split} (inductive) variant,
+a held-out calibration set $\mathcal{D}_\text{cal} = \{(x_i, y_i)\}_{i=1}^n$
+is reserved after model training~\cite{angelopoulos2021gentle}.  For each
+calibration sample one computes a \emph{nonconformity score}
+$s_i = s(x_i, y_i)$ measuring how poorly the model's prediction agrees with the
+true label.  A natural choice for regression is the absolute residual
+$s_i = |y_i - \hat{f}(x_i)|$.  The conformal quantile is then
+\begin{equation}
+  \hat{q} = \text{Quantile}\!\left(s_1,\ldots,s_n;\,
+             \frac{\lceil (n+1)(1-\alpha)\rceil}{n}\right),
+  \label{eq:qhat}
+\end{equation}
+where $\alpha \in (0,1)$ is the desired miscoverage level.  For a new test point
+$x_\text{test}$, the prediction interval is
+\begin{equation}
+  \mathcal{C}(x_\text{test}) = \bigl[\hat{f}(x_\text{test}) - \hat{q},\;
+                                       \hat{f}(x_\text{test}) + \hat{q}\bigr],
+  \label{eq:const_interval}
+\end{equation}
+and it is guaranteed that $\mathbb{P}(y_\text{test} \in \mathcal{C}(x_\text{test}))
+\geq 1 - \alpha$~\cite{angelopoulos2021gentle}.
+
+\textbf{Adaptive (normalised) conformal intervals.}  The constant-width interval
+in Eq.~\ref{eq:const_interval} applies the same margin to all test points,
+regardless of how uncertain the base model is for a particular input.  To produce
+intervals that are narrow when the model is confident and wide when it is uncertain,
+one can normalise the nonconformity score by an input-dependent uncertainty
+estimate $u(x)$~\cite{angelopoulos2021gentle}:
+\begin{equation}
+  s_i^{\text{adap}} = \frac{|y_i - \hat{f}(x_i)|}{u(x_i)}.
+  \label{eq:adap_score}
+\end{equation}
+The adaptive interval is then $\mathcal{C}^{\text{adap}}(x) =
+[\hat{f}(x) \pm \hat{q}^{\text{adap}} \cdot u(x)]$, where
+$\hat{q}^{\text{adap}}$ is the calibration quantile of the normalised scores.
+We obtain $u(x)$ via CatBoost's virtual ensembles: ten virtual ensemble members
+are generated from the trained model without any additional training, and $u(x)$
+is set to the standard deviation of their predictions~\cite{prokhorenkova2018catboost}.
+
+\textbf{Coverage metrics.}  We evaluate conformal intervals using three metrics:
+\emph{empirical coverage} (fraction of test samples whose true label falls inside
+the interval), \emph{mean interval width}, and \emph{size-stratified coverage}
+(SSC), which assesses whether coverage is uniform across samples with different
+interval widths---a key diagnostic for adaptive methods~\cite{angelopoulos2021gentle}.
+
+\subsection{Previous Work on APR and APP}
+
+Research on automatic personality analysis spans a wide variety of modalities and
+problem formulations.  A common distinction is between Automatic Personality
+Recognition (APR), where the goal is to predict self-reported or ``true''
+personality, and Automatic Personality Perception (APP), where the goal is to
+predict how a target is perceived by
+observers~\cite{vinciarelli2014survey,vinciarelli2014more}.  In this section we
+briefly review representative approaches in text-based APR, multimodal APR/APP,
+and speech-based APP, with a particular focus on results that inform the design
+of the present study.
+
+\subsubsection*{Text-based Automatic Personality Recognition}
+
+Early APR work focused on written language, leveraging the idea that stable patterns
+in word choice, syntax, and discourse structure reflect underlying personality
+traits~\cite{john1999big}.  Mairesse et al.\ built APR models for Big Five traits
+using lexical features (word $n$-grams, function words), syntactic patterns
+(part-of-speech tags), and psycholinguistic categories derived from LIWC, showing
+that combinations of these cues can predict self-reported personality from blogs,
+essays, and spoken conversation with performance above
+chance~\cite{mairesse2007using}.  Subsequent work extended text-based APR to social
+media, where large-scale datasets enable more robust estimation of trait--language
+associations and the use of more complex models~\cite{schwartz2013personality}.
+More recently, deep learning approaches have been applied to textual data, using
+pre-trained language models to automatically learn high-level representations that
+capture subtle stylistic and semantic cues relevant for personality
+prediction~\cite{majumder2017deep}.
+
+These efforts demonstrate that written language carries substantial information
+about personality, but they also highlight important limitations for speech-only
+systems: linguistic content is often domain-specific and confounded with topic,
+while in many HCI applications (e.g.\ call centres, voice assistants) only short
+speech snippets may be available or transcriptions may be
+unreliable~\cite{vinciarelli2014survey}.  This motivates approaches that exploit
+paralinguistic information in the voice, such as prosodic and spectral cues, which
+are less dependent on the semantic content of speech and more directly tied to
+affective expression and interpersonal
+impressions~\cite{schuller2014survey,eyben2016gemaps}.
+
+\subsubsection*{Multimodal APR and APP}
+
+With the availability of large annotated corpora and powerful deep architectures,
+multimodal personality analysis has attracted considerable attention~\cite{vinciarelli2014survey}.
+The ChaLearn ``First Impressions'' challenges introduced benchmark datasets and
+protocols for apparent personality prediction from short video clips, where audio,
+visual, and textual modalities are all
+available~\cite{escalante2016chalearn,escalante2022modeling}.  In these settings,
+models typically combine facial expressions, body pose, vocal characteristics, and
+transcribed speech to estimate apparent Big Five traits and related judgments such
+as interview suitability.  Deep convolutional and recurrent neural networks, often
+pre-trained on large-scale vision and speech tasks and fine-tuned for apparent
+personality, have achieved strong performance, particularly when modalities are fused
+at intermediate or decision levels.
+
+Analyses of the First Impressions dataset further show that apparent personality
+scores are strongly predictive of the ``interview'' label, with reported $R^2$
+values around 0.9 when regressing interview suitability on the five trait
+scores~\cite{escalante2022modeling}.  At the same time, follow-up work has revealed
+systematic biases in apparent personality annotations with respect to demographic
+factors (e.g.\ gender, ethnicity, facial appearance), highlighting the need for
+careful interpretation of multimodal APP
+models~\cite{jacquesjunior2021person}.  In this thesis, we intentionally restrict
+ourselves to the audio modality to study how far speech alone can account for
+apparent personality impressions, while acknowledging that multimodal information
+can further improve performance and may introduce additional sources of
+bias~\cite{schuller2014survey}.
+
+\subsubsection*{Speech-based Automatic Personality Perception}
+
+Within APP, a substantial body of work has focused on speech as the primary modality
+for personality perception~\cite{vinciarelli2014survey,schuller2014survey}.
+Mohammadi and Vinciarelli introduced the SSPNet Speaker Personality Corpus,
+consisting of 10-second French radio clips annotated with Big Five impressions via
+the BFI-10, and showed that prosodic statistics (pitch, energy, formants, and
+voiced/unvoiced durations) allow above-chance prediction of whether a speaker is
+perceived as high or low on each trait~\cite{mohammadi2012automatic}.  Their
+results, along with subsequent challenge work, indicate that Extraversion and
+Conscientiousness are typically the most reliably predicted traits from speech,
+followed by (non-)Neuroticism, whereas Agreeableness and Openness tend to be more
+difficult to infer~\cite{mohammadi2012automatic,schuller2014survey}.
+
+Guidi et al.\ analysed a range of speech features (including prosodic, spectral,
+and voice-quality cues) and reported significant associations between specific
+acoustic patterns and self-reported personality traits, reinforcing the idea that
+vocal behaviour reflects stable dispositional
+tendencies~\cite{guidi2019analysis}.  Lee et al.\ further identified interpretable
+relationships between speech characteristics (e.g.\ F0, energy, spectral
+properties) and Big Five traits in a controlled setting, again finding that
+Extraversion and Conscientiousness show the clearest acoustic
+signatures~\cite{lee2021speech}.  Gilpin et al.\ examined perceived personality
+traits in the context of conversational interfaces, using SVM and HMM classifiers
+on speech signals, and highlighted the importance of vocal cues for designing more
+engaging and ``personable'' voice-based agents~\cite{gilpin2018perception}.
+
+These studies collectively suggest that speech provides a rich, though incomplete,
+channel for apparent personality perception, with some traits more readily inferred
+than others~\cite{schuller2014survey}.  They also motivate the use of standardised
+acoustic feature sets such as eGeMAPS and modern machine learning methods to
+systematically explore the mapping from vocal cues to personality
+impressions~\cite{eyben2016gemaps,guidi2019analysis}.  In the present work we build
+on this line of research by applying a gradient boosting regressor (CatBoost) to
+eGeMAPSv02 features extracted from the First Impressions audio track, and by
+augmenting point predictions with conformal prediction intervals to quantify
+uncertainty for each apparent personality
+trait~\cite{eyben2016gemaps,prokhorenkova2018catboost,angelopoulos2021gentle}.
+
+% ================================================================
+\chapter{The Dataset and Preprocessing}
+% ================================================================
+
+\section{Data}
+
+\subsection{Introduction}
+
+For this experiment we rely on the ChaLearn First Impressions V2 dataset (CVPR
+2017), a large-scale corpus of YouTube vlogs in which English speakers talk directly
+to the camera~\cite{escalante2016chalearn,escalante2022modeling}.  The dataset was
+created in the context of the ChaLearn Looking at People ``First Impressions''
+challenges and is specifically designed for apparent personality analysis and
+job-candidate screening from short video clips~\cite{escalante2016chalearn,
+escalante2022modeling}.  Each clip is approximately 15 seconds long and is intended
+to capture a thin-slice ``first impression'' of the speaker's personality in an
+unconstrained, real-world setting~\cite{escalante2016chalearn}.
+
+Although the original benchmark is multimodal (audio, video, and transcripts), in
+this thesis we focus exclusively on the audio modality.  The original \texttt{.mp4}
+files are converted to \texttt{.wav} format and subsequently processed with the
+openSMILE toolkit to extract acoustic features, as described in
+Chapter~\ref{chap:methodology}~\cite{eyben2010opensmile}.
+
+\subsection{Dataset}
+
+The First Impressions dataset comprises 10\,000 clips (average duration 15~s)
+extracted from more than 3\,000 different YouTube high-definition videos of people
+facing the camera and speaking in English~\cite{escalante2016chalearn,
+escalante2022modeling}.  The speakers span a wide range of age, gender,
+nationality, and ethnicity, which makes the corpus suitable for studying apparent
+personality impressions under diverse, unconstrained
+conditions~\cite{escalante2016chalearn,jacquesjunior2021person}.
+
+Videos are split into training, validation, and test sets using a 3:1:1 ratio, and
+we strictly follow this official partition (6\,000~/ 2\,000~/ 2\,000 clips) without
+moving clips between sets~\cite{escalante2016chalearn,chalearn2016data}.  Each
+sample is associated with a unique video identifier and has one scalar label for
+each of the five Big Five traits: Openness, Conscientiousness, Extraversion,
+Agreeableness, and (non-)Neuroticism, plus an additional ``interview'' variable
+indicating whether the person should be invited to a job
+interview~\cite{escalante2022modeling}.  All labels are represented as real-valued
+scores in the range $[0, 1]$, where higher values correspond to more positive
+impressions on the corresponding dimension~\cite{escalante2016chalearn,
+escalante2022modeling}.
+
+Annotations were collected via Amazon Mechanical Turk (AMT) using a pairwise
+ranking protocol~\cite{escalante2022modeling}.  In the original labelling study,
+around 2\,500 AMT workers compared pairs of videos and indicated which of the two
+speakers appeared higher on each Big Five trait and which one they would invite for
+a job interview, with a neutral ``I do not know'' option~\cite{escalante2022modeling}.
+In total, 321\,684 video pairs were annotated; the organisers then used a
+Bradley--Terry--Luce (BTL) model to reconstruct continuous trait and interview
+scores for each clip from the pairwise comparisons~\cite{escalante2022modeling}.
+Because Neuroticism is the only negative trait, it was inverted to a positive
+``non-Neuroticism'' scale so that all five dimensions are aligned in the same
+direction~\cite{escalante2022modeling}.
+
+\subsection{Dataset Statistics}
+
+In this work we use the official train/validation/test split provided with the
+challenge~\cite{escalante2016chalearn,chalearn2016data}.  The training partition
+contains 6\,000 clips, the validation partition 2\,000 clips, and the test
+partition 2\,000 clips.  Each 15-second clip is treated as a separate sample.
+For every sample, we obtain a five-dimensional apparent personality vector and a
+scalar interview score in $[0, 1]$~\cite{escalante2016chalearn,escalante2022modeling}.
+
+The organisers report that the reconstructed trait scores cover the full $[0, 1]$
+range but are concentrated around intermediate values, with fewer clips showing
+very low or very high apparent trait levels, reflecting the subjective nature of
+first impressions~\cite{escalante2022modeling,jacquesjunior2021person}.
+Furthermore, apparent personality annotations are highly predictive of the
+interview variable (coefficient of determination $R^2 \approx 0.91$), supporting
+the use of the Big Five as a meaningful intermediate representation for modelling
+hiring-related impressions~\cite{escalante2022modeling}.  In our experiments, we
+use the continuous trait scores directly and evaluate models using concordance
+correlation coefficient (CCC) over the $[0, 1]$ labels, rather than binarising
+traits into high/low categories.
+
+\subsection{The eGeMAPSv02 Feature Extraction Framework}
+
+Acoustic features are extracted using the openSMILE toolkit with the standard
+\texttt{eGeMAPSv02.conf} configuration file~\cite{eyben2010opensmile}.  For each
+audio clip, openSMILE first segments the waveform into overlapping analysis frames
+of 25~ms with a 10~ms frame shift, a common setting in speech processing that
+provides sufficient temporal resolution while maintaining quasi-stationarity of the
+signal~\cite{eyben2016gemaps}.  On each frame, the eGeMAPSv02 configuration
+computes a set of low-level descriptors (LLDs), including F0, loudness, spectral
+and cepstral parameters, as well as voice-quality measures such as jitter and
+shimmer~\cite{eyben2016gemaps}.  These frame-level LLD trajectories are then
+summarised over the entire 15-second clip by a fixed set of statistical functionals
+(e.g., means, standard deviations, percentiles, and regression coefficients),
+yielding a single 88-dimensional utterance-level feature vector per sample~\cite{eyben2016gemaps}.
+Non-speech regions are implicitly down-weighted by the voicing and energy-related
+LLDs in the eGeMAPSv02 configuration, so we do not perform explicit voice activity
+detection beyond the definitions from the feature set~\cite{eyben2016gemaps}.
+
+\subsection{Challenges}
+
+Working with the ChaLearn First Impressions V2 dataset raises several practical
+challenges for speech-based personality prediction.  First, the reconstructed trait
+scores cover the full $[0, 1]$ range, but are concentrated around intermediate
+values, with relatively few clips at the extremes~\cite{escalante2022modeling}.
+This skewed label distribution makes it harder for models to correctly learn and
+evaluate very low or very high apparent trait levels, even though these may be the
+most interesting from an application perspective.  Second, annotations are obtained
+indirectly via large-scale pairwise comparisons on Amazon Mechanical Turk and a
+subsequent Bradley--Terry--Luce reconstruction, so individual ratings are noisy
+and reflect rater-specific biases as well as true personality
+impressions~\cite{escalante2022modeling}.  Third, recent analyses have shown that
+apparent personality judgments in this dataset are affected by demographic and
+perceptual biases (e.g., related to gender, ethnicity, and facial appearance),
+which means that models trained on these labels risk inheriting and amplifying such
+biases~\cite{jacquesjunior2021person}.  In the present work we partially mitigate
+this by focusing exclusively on the audio track, but we acknowledge that voices
+themselves carry demographic cues and that residual bias in the labels and features
+may remain.
+
+% ================================================================
+\chapter{Methodology}
+\label{chap:methodology}
+% ================================================================
+
+\section{Introduction}
+
+Our pipeline consists of three stages: (i)~acoustic feature extraction with
+openSMILE/eGeMAPSv02, (ii)~five independent CatBoost regression models trained
+with 5-fold cross-validation and early stopping, and (iii)~post-hoc conformal
+calibration that wraps each point predictor and produces calibrated 90\% prediction
+intervals.  The model utilises the 88 acoustic features described in
+Chapter~\ref{chap:methodology} and produces five independent predictions, one for
+each OCEAN trait.  Model quality is assessed using the Concordance Correlation
+Coefficient (CCC)~\cite{lin1989concordance}.
+
+\section{CatBoost Regressor Configuration}
+
+Five independent \texttt{CatBoostRegressor} models are trained, one per Big Five
+trait~\cite{prokhorenkova2018catboost}.  All five share the same
+hyperparameter configuration:
+
+\begin{itemize}
+  \item \textbf{Iterations:} 1\,000 (maximum boosting rounds);
+  \item \textbf{Learning rate:} 0.05;
+  \item \textbf{Tree depth:} 6 (symmetric oblivious trees);
+  \item \textbf{Loss function:} Root Mean Squared Error (RMSE);
+  \item \textbf{Early stopping:} training is halted if the validation RMSE does
+    not improve for 50 consecutive iterations, and the checkpoint with the lowest
+    validation RMSE is retained (\texttt{use\_best\_model=True});
+  \item \textbf{Random seed:} 42 (for reproducibility).
+\end{itemize}
+
+These settings were chosen to balance model capacity (depth~6 allows moderately
+complex interactions among the 88 eGeMAPS features) with regularisation via early
+stopping, following common practice for gradient boosting on moderate-scale
+tabular data~\cite{prokhorenkova2018catboost}.
+
+\section{The Training Procedure}
+
+\textbf{Cross-validation.}  To assess generalisation before committing to final
+models, we perform 5-fold cross-validation on the official training partition
+(6\,000 clips).  In each fold, 4\,800 clips serve as the fold-training set and
+800 as the fold-validation set; we train a lightweight CatBoost model (500
+iterations, 30-round early stopping) and record the CCC and RMSE on the
+fold-validation split.  The official validation set is strictly reserved for
+early stopping of the final models and for conformal calibration, and is never
+used during cross-validation.
+
+\textbf{Final model training.}  After cross-validation, five final models are
+trained on the full 6\,000-clip training partition.  The official 2\,000-clip
+validation set is supplied as the early-stopping monitor (the model is evaluated
+on it after each boosting round, and the best checkpoint is retained).  Models are
+saved in CatBoost's native \texttt{.cbm} format for reproducibility.
+
+\section{Conformal Prediction}
+\label{sec:conformal_method}
+
+Conformal prediction is applied in a post-hoc fashion after the five base models
+are trained, using the 2\,000-clip validation set as the calibration split
+$\mathcal{D}_\text{cal}$~\cite{angelopoulos2021gentle}.  We implement both variants
+described in Section~\ref{sec:conformal_method}.
+
+\textbf{Constant-width intervals.}  For each trait, we compute absolute residual
+scores $s_i = |\hat{y}_i - y_i|$ on the calibration set and derive $\hat{q}$ via
+Eq.~\ref{eq:qhat} with $\alpha = 0.10$ (targeting 90\% coverage).  Test-time
+prediction intervals are then $[\hat{f}(x) \pm \hat{q}]$, clipped to $[0, 1]$.
+
+\textbf{Adaptive-width intervals.}  Per-sample uncertainty estimates $u(x)$ are
+obtained via CatBoost's virtual ensembles (10 virtual members, no additional
+training)~\cite{prokhorenkova2018catboost}.  Normalised scores
+$s_i^{\text{adap}} = |\hat{y}_i - y_i| / u(x_i)$ are used to calibrate
+$\hat{q}^{\text{adap}}$, and the test interval becomes
+$[\hat{f}(x) \pm \hat{q}^{\text{adap}} \cdot u(x)]$.
+
+Both variants are calibrated and evaluated on the same 2\,000-clip validation set
+(which also served as the early-stopping monitor for the base models), and are then
+applied to the 2\,000-clip test set for the final coverage and width measurements
+reported in Chapter~\ref{chap:results}.
+
+% ================================================================
+\chapter{Experiments and Results}
+\label{chap:results}
+% ================================================================
+
+\section{Evaluation Metrics}
+
+\textbf{Concordance Correlation Coefficient (CCC).}  The primary evaluation metric
+for the regression task is the Concordance Correlation Coefficient, defined as
+\begin{equation}
+  \ccc = \frac{2 \rho \sigma_y \sigma_{\hat{y}}}
+              {\sigma_y^2 + \sigma_{\hat{y}}^2 + (\mu_y - \mu_{\hat{y}})^2},
+  \label{eq:ccc}
+\end{equation}
+where $\rho$ is the Pearson correlation, $\sigma_y$ and $\sigma_{\hat{y}}$ are the
+standard deviations of true and predicted values, and $\mu_y$, $\mu_{\hat{y}}$ are
+their means~\cite{lin1989concordance}.  CCC simultaneously captures both the
+correlation between predictions and labels (via $\rho$) and the systematic
+bias (via the squared mean-difference term), making it more informative than
+Pearson $r$ or $R^2$ alone.  CCC ranges from $-1$ (perfect reverse agreement)
+through $0$ (no agreement) to $+1$ (perfect agreement), and is the standard metric
+in personality computing benchmarks~\cite{vinciarelli2014survey,schuller2014survey}.
+
+\textbf{Secondary regression metrics.}  We also report Root Mean Squared Error
+(RMSE) and Mean Absolute Error (MAE) over the $[0,1]$ label range, as well as the
+coefficient of determination $R^2$.
+
+\textbf{Conformal prediction metrics.}  For the uncertainty quantification
+experiments we report: (i)~\emph{empirical coverage}, the fraction of test samples
+for which $y \in \mathcal{C}(x)$; (ii)~\emph{mean interval width},
+$\frac{1}{n}\sum_i (\hat{u}_i - \hat{l}_i)$; and
+(iii)~\emph{size-stratified coverage} (SSC), which evaluates whether coverage is
+uniform across samples with narrow vs.\ wide intervals---a key diagnostic for
+adaptive methods~\cite{angelopoulos2021gentle}.
+
+\section{Results}
+
+Table~\ref{tab:main_results} reports the performance of the five CatBoost
+models on the official test partition (2\,000 clips).
+
+\begin{table}[ht]
+\centering
+\caption{CatBoost regression results on the 2\,000-clip test set.}
+\label{tab:main_results}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Trait} & \textbf{CCC} & \textbf{RMSE} & \textbf{MAE} & \textbf{$R^2$} \\
+\midrule
+Openness          & 0.457 & 0.121 & 0.096 & 0.286 \\
+Conscientiousness & 0.434 & 0.132 & 0.105 & 0.279 \\
+Extraversion      & 0.451 & 0.126 & 0.100 & 0.280 \\
+Agreeableness     & 0.315 & 0.117 & 0.092 & 0.163 \\
+Neuroticism       & 0.475 & 0.125 & 0.099 & 0.307 \\
+\midrule
+\textbf{Average}  & \textbf{0.426} & \textbf{0.124} & \textbf{0.098} & \textbf{0.263} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Neuroticism achieves the highest CCC (0.475) and $R^2$ (0.307), followed closely
+by Openness (CCC~0.457) and Extraversion (0.451).  Conscientiousness sits slightly
+lower (0.434), and Agreeableness is the hardest trait to predict from speech alone,
+with CCC~0.315 and $R^2$ of only 0.163.  The mean absolute errors are tightly
+clustered in the range 0.092--0.105, indicating broadly similar average error
+magnitudes across traits, while the variation in CCC and $R^2$ reflects
+trait-specific differences in how well the model captures the variance structure
+of the labels.
+
+\section{Uncertainty and Conformal Interval Analysis}
+
+Table~\ref{tab:conformal_results} reports the conformal prediction evaluation on
+the test set ($\alpha = 0.10$, target coverage 90\%).  Both the constant-width and
+adaptive-width variants are included.
+
+\begin{table}[ht]
+\centering
+\caption{Conformal prediction results on the 2\,000-clip test set ($\alpha = 0.10$).}
+\label{tab:conformal_results}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Trait} & \textbf{Method} & \textbf{Coverage} & \textbf{Mean width} & \textbf{SSC} \\
+\midrule
+\multirow{2}{*}{Openness}
+  & Constant & 0.897 & 0.394 & 0.891 \\
+  & Adaptive & 0.892 & 0.389 & 0.850 \\
+\multirow{2}{*}{Conscientiousness}
+  & Constant & 0.909 & 0.427 & 0.887 \\
+  & Adaptive & 0.907 & 0.429 & 0.858 \\
+\multirow{2}{*}{Extraversion}
+  & Constant & 0.903 & 0.420 & 0.869 \\
+  & Adaptive & 0.901 & 0.417 & 0.875 \\
+\multirow{2}{*}{Agreeableness}
+  & Constant & 0.882 & 0.383 & 0.881 \\
+  & Adaptive & 0.882 & 0.382 & 0.858 \\
+\multirow{2}{*}{Neuroticism}
+  & Constant & 0.900 & 0.417 & 0.894 \\
+  & Adaptive & 0.899 & 0.417 & 0.868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both methods achieve empirical coverage close to the nominal 90\% target.
+Four out of five traits reach or slightly exceed 90\% coverage under the
+constant-width method, with Agreeableness being the sole exception at 88.2\%---still
+within the finite-sample margin guaranteed by the conformal
+construction~\cite{angelopoulos2021gentle}.  The adaptive method matches or
+slightly under-delivers coverage relative to constant intervals, which can occur
+because the virtual ensemble uncertainty estimate is only an approximation and may
+not perfectly rank samples by their true difficulty.
+
+Mean interval widths span 0.383 (Agreeableness, adaptive) to 0.429
+(Conscientiousness, adaptive), all expressed on the $[0, 1]$ label scale.  The
+widths are broadly proportional to each trait's RMSE (Table~\ref{tab:main_results}),
+reflecting the fact that the conformal quantile $\hat{q}$ tracks the 90th percentile
+of the absolute residuals.  The SSC values are generally high (0.85--0.89), indicating
+that coverage does not collapse for samples assigned the narrowest intervals, though
+the adaptive method shows slightly lower SSC than the constant method in several
+traits, suggesting scope for improvement in the uncertainty estimation step.
+
+\section{Trait-Specific Analysis}
+
+The pattern of results across traits is broadly consistent with the speech-based APP
+literature.  Neuroticism and Extraversion are among the most predictable traits,
+which aligns with findings from the SSPNet corpus showing that prosodic correlates of
+emotional instability and social activation are robustly detectable in
+voice~\cite{mohammadi2012automatic,schuller2014survey}.  The relatively higher CCC
+for Openness (0.457) is notable: Guidi et al.\ linked spectral and cepstral
+features to trait curiosity and cognitive engagement, and the lower-order MFCCs
+present in eGeMAPSv02 may capture these associations~\cite{guidi2019analysis}.
+
+Agreeableness is consistently the most difficult trait to recover (CCC~0.315,
+$R^2 = 0.163$), a finding that echoes multiple prior studies~\cite{mohammadi2012automatic,
+schuller2014survey}.  This difficulty may reflect the fact that Agreeableness
+impressions depend heavily on social context, linguistic politeness strategies, and
+subtle vocal warmth cues that are hard to summarise via utterance-level statistical
+functionals~\cite{wilmot2022agreeableness}.  The conformal interval for Agreeableness
+is the narrowest (mean width 0.383) despite its lower accuracy, because the
+calibration quantile is proportional to the residual distribution---and Agreeableness
+labels also have somewhat lower variance (labels are compressed toward intermediate
+values), which limits both RMSE and interval width.
+
+\section{Baseline Comparison}
+\label{sec:baselines}
+
+Table~\ref{tab:baseline} places our CCC results in the context of prior speech-based
+APP work on related corpora.  Mohammadi and Vinciarelli reported classification
+accuracies above chance for all five traits on the SSPNet corpus using prosodic
+features and SVM classifiers, with Extraversion and Conscientiousness being the
+most reliably predicted~\cite{mohammadi2012automatic}.  Schuller et al.\ compiled
+results from the INTERSPEECH 2012 Speaker Trait Challenge showing that most speech
+systems achieve correlations in the 0.35--0.55 range for the more predictable traits
+on 10-second clips~\cite{schuller2014survey}.  Our CCC values of 0.315--0.475 are
+consistent with this range, noting that the First Impressions dataset presents
+additional difficulty due to its unconstrained YouTube recording conditions and
+indirect pairwise annotation protocol~\cite{escalante2022modeling}.
+
+\begin{table}[ht]
+\centering
+\caption{Comparison of representative speech-based APP results. $-$ denotes not reported.}
+\label{tab:baseline}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Study} & \textbf{Modality} & \textbf{O} & \textbf{C} & \textbf{E} & \textbf{A} & \textbf{N} \\
+\midrule
+Mohammadi \& Vinciarelli~\cite{mohammadi2012automatic}
+  & Prosody + SVM & above & above & above & above & above \\
+  & & chance & chance & chance & chance & chance \\
+Schuller et al.~\cite{schuller2014survey} (range)
+  & Speech features & \multicolumn{5}{c}{$\approx$ 0.35--0.55 CCC} \\
+\textbf{Ours} & eGeMAPS + CatBoost & \textbf{0.457} & \textbf{0.434} & \textbf{0.451} & \textbf{0.315} & \textbf{0.475} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================
+\chapter{Discussion and Future Work}
+% ================================================================
+
+\section{Discussion}
+
+This thesis investigated whether short speech clips from an unconstrained
+YouTube corpus carry sufficient acoustic information to predict apparent Big Five
+personality scores.  The results confirm that eGeMAPSv02 features, combined with
+CatBoost regression, yield meaningful predictions for four of the five traits
+(CCC~$>$~0.43) and a modest but positive signal for Agreeableness (CCC~0.315).
+
+\section{Summary of Findings}
+
+The key empirical findings are:
+
+\begin{enumerate}
+  \item \textbf{Predictability varies by trait.}  Neuroticism, Openness, and
+    Extraversion are most predictable from speech, while Agreeableness is the
+    hardest.  This ordering is consistent across both regression accuracy and
+    conformal interval widths, and aligns with the speech-based APP
+    literature~\cite{mohammadi2012automatic,schuller2014survey}.
+
+  \item \textbf{Compact acoustic features are competitive.}  Despite using only
+    88 utterance-level eGeMAPS functionals---a deliberately minimal
+    representation---our CatBoost models achieve CCC values in the 0.315--0.475
+    range, consistent with prior work using larger feature sets or additional
+    modalities on similar corpora~\cite{guidi2019analysis,lee2021speech}.
+
+  \item \textbf{Conformal prediction delivers reliable coverage.}  Both the
+    constant-width and adaptive-width conformal wrappers achieve empirical coverage
+    close to the nominal 90\% target on the 2\,000-clip test set, with mean
+    interval widths between 0.38 and 0.43.  This demonstrates that calibrated
+    uncertainty quantification is feasible for apparent personality prediction
+    without any distributional assumptions~\cite{angelopoulos2021gentle}.
+\end{enumerate}
+
+\section{Interpretation of the Results}
+
+The relatively strong performance for Neuroticism aligns with evidence that vocal
+signs of emotional instability---irregular pitch, breathy voice quality, elevated
+jitter and shimmer---are reliably captured by eGeMAPS voice-quality
+descriptors~\cite{guidi2019analysis}.  Extraversion's predictability is consistent
+with the well-documented link between prosodic energy, speaking rate, and perceived
+social dominance~\cite{mohammadi2012automatic,lee2021speech}.
+
+The difficulty with Agreeableness can be interpreted in terms of the Brunswik lens
+model: while Neuroticism and Extraversion have clear proximal cues in vocal
+acoustics, Agreeableness impressions depend more on subtle interpersonal signals
+(word choice, politeness, gesture) that are not well-captured by utterance-level
+spectral statistics~\cite{vinciarelli2012nonverbal,wilmot2022agreeableness}.
+The moderate $R^2$ values (0.163--0.307) across all traits further reflect the
+inherent noise in apparent personality annotations, which are crowd-sourced
+first-impression ratings averaged over multiple raters rather than stable
+self-reported measures~\cite{escalante2022modeling,jacquesjunior2021person}.
+
+\section{Advantages of Our Approach}
+
+Three aspects of our methodology deserve particular emphasis:
+
+\begin{enumerate}
+  \item \textbf{Interpretability.}  CatBoost with eGeMAPS features produces
+    per-trait feature importance scores that can be linked back to established
+    acoustic constructs (e.g., F0 variability, MFCCs), supporting
+    interpretable conclusions about which vocal cues drive each personality
+    impression~\cite{eyben2016gemaps,prokhorenkova2018catboost}.
+
+  \item \textbf{Calibrated uncertainty.}  The conformal wrapper transforms opaque
+    point predictions into statistically valid intervals at no additional training
+    cost and without distributional assumptions, which is practically important for
+    high-stakes applications such as HR screening or clinical
+    monitoring~\cite{angelopoulos2021gentle}.
+
+  \item \textbf{Reproducibility.}  The entire pipeline relies on a standardised
+    feature set (eGeMAPSv02), an openly documented model (CatBoost with
+    fixed hyperparameters and seed), and the official dataset split, making all
+    results directly reproducible and comparable with prior and future
+    work~\cite{eyben2016gemaps,prokhorenkova2018catboost,escalante2016chalearn}.
+\end{enumerate}
+
+\section{Limitations}
+
+Several limitations should be acknowledged:
+
+\begin{itemize}
+  \item \textbf{Audio-only modality.}  Restricting to the audio track discards
+    substantial personality-relevant information present in facial expressions,
+    body pose, and transcript text.  Multimodal systems consistently outperform
+    audio-only baselines on the First Impressions
+    benchmark~\cite{escalante2022modeling}.
+
+  \item \textbf{Annotation bias.}  Apparent personality scores in the First
+    Impressions dataset are known to be confounded with demographic factors such as
+    gender, ethnicity, and physical appearance~\cite{jacquesjunior2021person}.
+    Audio features are not immune: voice quality and speaking rate correlate with
+    speaker demographics, so our models may inherit these biases.
+
+  \item \textbf{Feature representational ceiling.}  Utterance-level statistical
+    functionals discard temporal structure within each clip.  Sequential models
+    (e.g., recurrent networks or Conformer encoders operating on frame-level
+    features) may capture dynamic vocal patterns---hesitations, pitch trajectories,
+    turn-taking cues---that are invisible to fixed-length feature vectors.
+
+  \item \textbf{Conformal calibration set overlap.}  The validation set serves
+    both as the early-stopping monitor and as the conformal calibration split.
+    In principle, this dual use could slightly inflate the reported coverage;
+    a cleaner design would reserve a separate calibration split that is never
+    seen during training.
+\end{itemize}
+
+\section{Future Work}
+
+Building on the present work, several directions merit investigation:
+
+\begin{itemize}
+  \item \textbf{Frame-level sequential modelling.}  Replacing the utterance-level
+    statistical summary with a sequence model (e.g., a Transformer or LSTM) trained
+    on the frame-level eGeMAPS LLDs could capture temporal dynamics and
+    potentially improve CCC, especially for traits like Conscientiousness and
+    Agreeableness whose vocal correlates may be distributed across the utterance.
+
+  \item \textbf{Multi-task learning.}  Training a single model to predict all five
+    traits jointly, with shared lower layers and trait-specific heads, may allow
+    the model to exploit correlations between traits (e.g., Extraversion and
+    non-Neuroticism) and improve generalisation.
+
+  \item \textbf{Audio-visual fusion.}  Combining the audio predictions with a
+    visual personality encoder would likely yield substantial gains, as the
+    ChaLearn challenge results demonstrate~\cite{escalante2022modeling}.  A
+    principled conformal treatment of the fused multi-modal system is an open
+    research question.
+
+  \item \textbf{Debiasing.}  Future work should investigate how to disentangle
+    acoustic personality cues from demographic correlates, for example by
+    adversarial training against speaker gender and age
+    classifiers~\cite{jacquesjunior2021person}.
+
+  \item \textbf{Separate conformal calibration.}  Using a dedicated calibration
+    split that is never used for training or early stopping would provide
+    a cleaner finite-sample coverage guarantee~\cite{angelopoulos2021gentle}.
+\end{itemize}
+
+% ================================================================
+% BIBLIOGRAPHY
+% ================================================================
+\bibliographystyle{plain}
+\begin{thebibliography}{99}
+
+% ── Personality computing surveys ──────────────────────────────
+\bibitem{vinciarelli2014survey}
+A.~Vinciarelli and G.~Mohammadi,
+``A survey of personality computing,''
+\textit{IEEE Transactions on Affective Computing},
+vol.~5, no.~3, pp.~273--291, 2014.
+
+\bibitem{vinciarelli2014more}
+A.~Vinciarelli and G.~Mohammadi,
+``More personality in personality computing,''
+\textit{IEEE Transactions on Affective Computing},
+vol.~5, no.~3, pp.~297--300, 2014.
+
+% ── Big Five / Personality psychology ─────────────────────────
+\bibitem{costa1992neo}
+P.~T. Costa and R.~R. McCrae,
+\textit{Revised NEO Personality Inventory (NEO-PI-R) and NEO Five-Factor Inventory (NEO-FFI) Professional Manual}.
+Odessa, FL: Psychological Assessment Resources, 1992.
+
+\bibitem{john1999big}
+O.~P. John and S.~Srivastava,
+``The Big Five trait taxonomy: History, measurement, and theoretical perspectives,''
+in \textit{Handbook of Personality: Theory and Research}
+(L.~A. Pervin and O.~P. John, eds.), pp.~102--138,
+New York: Guilford Press, 2nd~ed., 1999.
+
+\bibitem{rammstedt2007bfi}
+B.~Rammstedt and O.~P. John,
+``Measuring personality in one minute or less: A 10-item short version of the Big Five Inventory in English and German,''
+\textit{Journal of Research in Personality},
+vol.~41, no.~1, pp.~203--212, 2007.
+
+\bibitem{goldberg1990alternative}
+L.~R. Goldberg,
+``An alternative `description of personality': The Big-Five factor structure,''
+\textit{Journal of Personality and Social Psychology},
+vol.~59, no.~6, pp.~1216--1229, 1990.
+
+\bibitem{mccrae1985updating}
+R.~R. McCrae and P.~T. Costa,
+``Updating Norman's `adequate taxonomy': Intelligence and personality dimensions in natural language and in questionnaires,''
+\textit{Journal of Personality and Social Psychology},
+vol.~49, no.~3, pp.~710--721, 1985.
+
+\bibitem{allport1936trait}
+G.~W. Allport and H.~S. Odbert,
+``Trait-names: A psycho-lexical study,''
+\textit{Psychological Monographs},
+vol.~47, no.~1, pp.~i--171, 1936.
+
+\bibitem{cattell1970handbook}
+R.~B. Cattell, H.~W. Eber, and M.~M. Tatsuoka,
+\textit{Handbook for the Sixteen Personality Factor Questionnaire (16PF)}.
+Champaign, IL: Institute for Personality and Ability Testing, 1970.
+
+\bibitem{tupes1961recurrent}
+E.~C. Tupes and R.~E. Christal,
+``Recurrent personality factors based on trait ratings,''
+Tech. Rep. 61-97, USAF ASD Technical Report, Lackland Air Force Base, TX, 1961.
+
+\bibitem{mccrae2014openness}
+R.~R. McCrae and D.~M. Greenberg,
+``Openness to experience,''
+in \textit{Measures of Personality and Social Psychological Constructs}
+(G.~J. Boyle, D.~H. Saklofske, and G.~Matthews, eds.), pp.~145--172,
+Academic Press, 2014.
+
+\bibitem{roberts2009conscientiousness}
+B.~W. Roberts, J.~J. Jackson, J.~V. Fayard, G.~Edmonds, and J.~Meints,
+``Conscientiousness,''
+\textit{Handbook of Individual Differences in Social Behavior},
+pp.~369--381, 2009.
+
+\bibitem{wilmot2022agreeableness}
+M.~P. Wilmot and D.~S. Ones,
+``Agreeableness and its consequences: A quantitative review of meta-analytic findings,''
+\textit{Personality and Social Psychology Review},
+vol.~26, no.~3, pp.~242--280, 2022.
+
+\bibitem{widiger2009neuroticism}
+T.~A. Widiger,
+``Neuroticism,''
+in \textit{Handbook of Individual Differences in Social Behavior}
+(M.~R. Leary and R.~H. Hoyle, eds.), pp.~129--146,
+New York: Guilford Press, 2009.
+
+\bibitem{eysenck1992four}
+H.~J. Eysenck,
+``Four ways five factors are not basic,''
+\textit{Personality and Individual Differences},
+vol.~13, no.~6, pp.~667--673, 1992.
+
+\bibitem{zuckerman1993comparison}
+M.~Zuckerman, D.~M. Kuhlman, J.~Joireman, P.~Teta, and M.~Kraft,
+``A comparison of three structural models for personality: The Big Three, the Big Five, and the Alternative Five,''
+\textit{Journal of Personality and Social Psychology},
+vol.~65, no.~4, pp.~757--768, 1993.
+
+% ── Acoustic features / speech analysis ───────────────────────
+\bibitem{mohammadi2012automatic}
+G.~Mohammadi and A.~Vinciarelli,
+``Automatic personality perception: Prediction of trait attribution based on prosodic features,''
+\textit{IEEE Transactions on Affective Computing},
+vol.~3, no.~3, pp.~273--284, 2012.
+
+\bibitem{vinciarelli2012nonverbal}
+A.~Vinciarelli, H.~Salamin, A.~Polychroniou, G.~Mohammadi, and A.~Origlia,
+``From nonverbal cues to perception: Personality and social attractiveness,''
+in \textit{Cognitive Behavioural Systems},
+Lecture Notes in Computer Science, pp.~60--72, Springer, 2012.
+
+\bibitem{schuller2014survey}
+B.~Schuller, S.~Steidl, A.~Batliner, E.~N\"{o}th, A.~Vinciarelli, F.~Burkhardt,
+R.~van Son, F.~Weninger, F.~Eyben, T.~Bocklet, and B.~Weiss,
+``A survey on perceived speaker traits: Personality, likability, pathology, and the first challenge,''
+\textit{Computer Speech and Language}, 2014. Preprint submitted June~26, 2014.
+
+\bibitem{eyben2016gemaps}
+F.~Eyben, K.~R. Scherer, B.~W. Schuller, J.~Sundberg, E.~Andr\'{e}, C.~Busso,
+L.~Y. Devillers, J.~Epps, P.~Laukka, S.~S. Narayanan, et~al.,
+``The Geneva minimalistic acoustic parameter set (GeMAPS) for voice research and affective computing,''
+\textit{IEEE Transactions on Affective Computing},
+vol.~7, no.~2, pp.~190--202, 2016.
+
+\bibitem{eyben2010opensmile}
+F.~Eyben, M.~W\"{o}llmer, and B.~Schuller,
+``openSMILE: The Munich versatile and fast open-source audio feature extractor,''
+in \textit{Proceedings of the 18th ACM International Conference on Multimedia},
+pp.~1459--1462, ACM, 2010.
+
+\bibitem{guidi2019analysis}
+A.~Guidi, C.~Gentili, E.~P. Scilingo, and N.~Vanello,
+``Analysis of speech features and personality traits,''
+\textit{Biomedical Signal Processing and Control},
+vol.~51, pp.~1--7, 2019.
+
+\bibitem{lee2021speech}
+S.~Lee, J.~Park, and D.~Um,
+``Speech characteristics as indicators of personality traits,''
+\textit{Applied Sciences},
+vol.~11, no.~18, p.~8776, 2021.
+
+\bibitem{gilpin2018perception}
+L.~H. Gilpin, D.~M. Olson, and T.~Alrashed,
+``Perception of speaker personality traits using speech signals,''
+in \textit{CHI~'18 Extended Abstracts of the 2018 CHI Conference on Human Factors in Computing Systems},
+ACM, New York, NY, USA, 2018.
+
+% ── ChaLearn First Impressions dataset ────────────────────────
+\bibitem{escalante2016chalearn}
+H.~J. Escalante, V.~Ponce-L\'{o}pez, J.~Wan, M.~A. Riegler, B.~Chen, A.~Clap\'{e}s,
+S.~Escalera, I.~Guyon, X.~Bar\'{o}, P.~Halvorsen, et~al.,
+``ChaLearn joint contest on multimedia challenges beyond visual analysis: An overview,''
+in \textit{2016 23rd International Conference on Pattern Recognition (ICPR)},
+pp.~67--73, IEEE, 2016.
+
+\bibitem{escalante2022modeling}
+H.~J. Escalante, H.~Kaya, A.~A. Salah, S.~Escalera, Y.~Gucluturk, U.~Guclu,
+X.~Bar\'{o}, I.~Guyon, J.~C.~S. Jacques~Junior, M.~Madadi, et~al.,
+``Modeling, recognizing, and explaining apparent personality from videos,''
+\textit{IEEE Transactions on Affective Computing},
+vol.~13, no.~2, pp.~894--911, 2022.
+
+\bibitem{jacquesjunior2021person}
+J.~C.~S. Jacques~Junior, A.~Lapedriza, C.~Palmero, X.~Bar\'{o}, and S.~Escalera,
+``Person perception biases exposed: Revisiting the First Impressions dataset,''
+in \textit{Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) Workshops},
+pp.~13--21, 2021.
+
+\bibitem{chalearn2016data}
+ChaLearn LAP Organizers,
+``ChaLearn First Impressions (FI) dataset description,''
+\url{https://gesture.chalearn.org/icpr2016_contest/data_description}, 2016.
+Accessed: 2026-04-10.
+
+% ── Machine learning methods ──────────────────────────────────
+\bibitem{prokhorenkova2018catboost}
+L.~Prokhorenkova, G.~Gusev, A.~Vorobev, A.~V. Dorogush, and A.~Gulin,
+``CatBoost: Unbiased boosting with categorical features,''
+in \textit{Advances in Neural Information Processing Systems},
+vol.~31, pp.~6638--6648, 2018.
+
+\bibitem{angelopoulos2021gentle}
+A.~N. Angelopoulos and S.~Bates,
+``A gentle introduction to conformal prediction and distribution-free uncertainty quantification,''
+\textit{arXiv preprint arXiv:2107.07511}, 2021.
+
+\bibitem{lin1989concordance}
+L.~I. Lin,
+``A concordance correlation coefficient to evaluate reproducibility,''
+\textit{Biometrics},
+vol.~45, no.~1, pp.~255--268, 1989.
+
+% ── Text-based APR ────────────────────────────────────────────
+\bibitem{mairesse2007using}
+F.~Mairesse, M.~A. Walker, M.~R. Mehl, and R.~K. Moore,
+``Using linguistic cues for the automatic recognition of personality in conversation and text,''
+\textit{Journal of Artificial Intelligence Research},
+vol.~30, pp.~457--500, 2007.
+
+\bibitem{schwartz2013personality}
+H.~A. Schwartz, J.~C. Eichstaedt, M.~L. Kern, L.~Dziurzynski, S.~M. Ramones,
+M.~Agrawal, A.~Shah, M.~Kosinski, D.~Stillwell, M.~E. Seligman, and L.~H. Ungar,
+``Personality, gender, and age in the language of social media: The open-vocabulary approach,''
+\textit{PLOS ONE},
+vol.~8, no.~9, e73791, 2013.
+
+\bibitem{majumder2017deep}
+N.~Majumder, S.~Poria, A.~Gelbukh, and E.~Cambria,
+``Deep learning-based document modeling for personality detection from text,''
+\textit{IEEE Intelligent Systems},
+vol.~32, no.~2, pp.~74--79, 2017.
+
+\end{thebibliography}
+
+\end{document}

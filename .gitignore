@@ -1,12 +1,29 @@
-# Ignore large dataset directories tracked outside Git
+# ── Large dataset directories (data lives outside Git) ─────────
 training/
 validation/
 testing/
 feature_cache/
 
-# Exceptions: Track annotation files
+# Exceptions: keep annotation/label files
 !training/*.pkl
 !validation/*.pkl
 
-# Ignore common local artifacts
+# ── Python virtual environments ─────────────────────────────────
+venv/
+.venv/
+.venv_dml/
+ppt_venv/
+env/
+ENV/
+
+# ── Python bytecode ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ── Jupyter ─────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── OS artifacts ────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
