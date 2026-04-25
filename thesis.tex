@@ -22,7 +22,7 @@
 % ─────────────────────────────────────────────────────────────────
 % Figure search paths
 % ─────────────────────────────────────────────────────────────────
-\graphicspath{{models/plots/}{challenge_plots/}}
+\graphicspath{{models/plots/}{models/multitask_baselines/plots/}{challenge_plots/}}
 
 % ─────────────────────────────────────────────────────────────────
 % Page style
@@ -1602,6 +1602,73 @@ baselines across all five traits.
   \label{fig:gain_vs_baselines}
 \end{figure}
 
+\subsection{Multitask baseline study}
+\label{sec:multitask_baseline}
+
+The strong positive correlations among the five apparent personality labels raise
+an additional methodological question: could a joint model exploit this shared
+structure more effectively than five independent regressors?  To test this, a
+separate multitask baseline study was conducted on the same official
+training/validation/testing split using the same 88-dimensional eGeMAPSv02
+representation.  Three models were compared: the main single-task CatBoost
+configuration used throughout the thesis, a joint CatBoost multiregression model
+trained with the \texttt{MultiRMSE} objective, and a lightweight multitask
+\texttt{MLPRegressor}.  The purpose of this experiment was not to replace the
+main pipeline, but to determine whether the strong inter-trait dependency in the
+labels translates into a measurable gain under joint supervision.
+
+The trait-dependence analysis supports the plausibility of this hypothesis.
+Figure~\ref{fig:multitask_trait_corr} shows that all trait pairs are positively
+correlated across the official splits.  Moreover, principal component analysis
+of the five target variables reveals a dominant first component that explains
+75.5\% of the total label variance, consistent with the idea that the
+crowd-sourced annotations contain a broad latent ``general positive impression''
+factor in addition to the individual trait dimensions.  In principle, such a
+structure should favour multitask learning, because the model can share
+statistical strength across related outputs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{trait_correlation_heatmaps.png}
+  \caption{Pearson correlation heatmaps for the five apparent personality
+    dimensions across the official training, validation, and testing splits.
+    All trait pairs are positively correlated, supporting the hypothesis that
+    the labels share a substantial common latent component.}
+  \label{fig:multitask_trait_corr}
+\end{figure}
+
+The empirical comparison, however, produces a mixed result.  The single-task
+CatBoost baseline achieves a macro-average CCC of 0.448, while the joint
+CatBoost model reaches 0.443.  The multitask MLP performs substantially worse
+with a macro-average CCC of 0.247.  At the trait level, joint CatBoost yields
+small gains for Extraversion and Agreeableness but underperforms the single-task
+reference on Openness, Conscientiousness, and Non-Neuroticism.  Figure
+~\ref{fig:multitask_ccc} visualises this pattern directly.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{multitask_vs_single_task_ccc.png}
+  \caption{CCC comparison between the single-task CatBoost reference, the joint
+    CatBoost multitask baseline, and a lightweight multitask MLP.  Joint
+    CatBoost remains competitive but does not surpass the single-task baseline
+    on macro-average CCC.}
+  \label{fig:multitask_ccc}
+\end{figure}
+
+This finding is instructive rather than disappointing.  It suggests that the
+shared label structure is real, but that shared supervision alone is not enough
+to outperform a well-tuned single-task CatBoost pipeline on compact tabular
+acoustic features.  One plausible interpretation is that the latent common
+factor reflects a mixture of genuine cross-trait perceptual structure and
+annotation-level halo effects.  A joint model can exploit part of that shared
+signal, which likely explains the small gains for Extraversion and
+Agreeableness, but the trait-specific regressors remain better at preserving the
+individual structure needed for the strongest overall point predictions.
+Accordingly, the thesis retains the single-task CatBoost setup as the primary
+modeling choice, while the multitask experiment serves as evidence that
+correlated targets do not automatically imply superior joint prediction in this
+speech-only setting.
+
 \subsection{Comparison with prior speech-based APP work}
 
 Once the internal baselines are fixed, it becomes reasonable to compare the
@@ -1674,6 +1741,14 @@ The key empirical findings are:
     This demonstrates that calibrated uncertainty quantification is feasible for
     apparent personality prediction without distributional assumptions, while also
     showing that validity and adaptivity are distinct goals~\cite{angelopoulos2021gentle}.
+
+  \item \textbf{Strong label correlation does not automatically imply better
+    multitask prediction.}  A dedicated multitask baseline study showed that the
+    five labels share a dominant latent component, yet a joint CatBoost
+    multiregression model still fell slightly short of the single-task baseline
+    on macro-average CCC.  This result suggests that the shared structure in the
+    annotations is real, but that well-tuned trait-specific regressors remain the
+    stronger practical choice for the present acoustic representation.
 \end{enumerate}
 
 \section{Interpretation of the Results}
