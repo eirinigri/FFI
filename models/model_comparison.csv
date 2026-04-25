@@ -1,0 +1,16 @@
+trait,trait_label,model,split,mae,rmse,r2,ccc,notes
+openness,Openness,DummyMean,testing,0.11668152592592591,0.14465842972131826,-0.00017086403987764953,0.0,
+openness,Openness,Ridge,testing,0.10151003905953569,0.12726982576067314,0.22582774111617931,0.39969788322070443,
+conscientiousness,Conscientiousness,DummyMean,testing,0.1254055792880259,0.15261374246387935,-0.0002503122516204215,0.0,
+conscientiousness,Conscientiousness,Ridge,testing,0.11174813802173687,0.14446013270122643,0.10377422537715364,0.30981496753204346,
+extraversion,Extraversion,DummyMean,testing,0.12191773831775705,0.15012184842752643,-0.00014042205537667662,3.6459952122776235e-42,
+extraversion,Extraversion,Ridge,testing,0.10695462661779041,0.13316631023679776,0.2130232410967834,0.38852013976318434,
+agreeableness,Agreeableness,DummyMean,testing,0.10645402197802198,0.13337000568665305,-0.0006805244797201127,0.0,
+agreeableness,Agreeableness,Ridge,testing,0.09939332079429866,0.1279834049548373,0.0785189073240552,0.23205266723823093,
+neuroticism,Non-Neuroticism,DummyMean,testing,0.12267286458333333,0.15329513073900924,-9.050992210690723e-05,3.570610534421037e-42,
+neuroticism,Non-Neuroticism,Ridge,testing,0.10783936425862874,0.14716868455377574,0.07824945748026413,0.3559897243819081,
+openness,Openness,CatBoost,testing,0.0965193959181845,0.12051524572316372,0.3058222535430769,0.48248718429075677,Validation split is reused for CatBoost early stopping and conformal calibration in this project version.
+conscientiousness,Conscientiousness,CatBoost,testing,0.10145314439446176,0.12758157961266112,0.3009675115901912,0.4632020118524264,Validation split is reused for CatBoost early stopping and conformal calibration in this project version.
+extraversion,Extraversion,CatBoost,testing,0.10190232591953306,0.12655251139990217,0.2892535323515746,0.46583329917066996,Validation split is reused for CatBoost early stopping and conformal calibration in this project version.
+agreeableness,Agreeableness,CatBoost,testing,0.09576728049316471,0.12031987495843012,0.18556983277258277,0.32760993331262406,Validation split is reused for CatBoost early stopping and conformal calibration in this project version.
+neuroticism,Non-Neuroticism,CatBoost,testing,0.09953825869285872,0.12520202102197867,0.33287799732908097,0.5011799001028057,Validation split is reused for CatBoost early stopping and conformal calibration in this project version.

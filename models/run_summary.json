@@ -1,0 +1,32 @@
+{
+  "features_path": "features.csv",
+  "model_dir": "models",
+  "cv_folds": 5,
+  "skip_baselines": false,
+  "n_features": 88,
+  "split_sizes": {
+    "training": 6000,
+    "validation": 2000,
+    "testing": 2000
+  },
+  "trait_labels": {
+    "openness": "Openness",
+    "conscientiousness": "Conscientiousness",
+    "extraversion": "Extraversion",
+    "agreeableness": "Agreeableness",
+    "neuroticism": "Non-Neuroticism"
+  },
+  "calibration_protocol": "Validation split is reused for CatBoost early stopping and conformal calibration in this project version.",
+  "adaptive_uncertainty_source": "CatBoost virtual ensembles (10 members, standard deviation of predictions)",
+  "best_catboost_ccc": {
+    "openness": 0.48248718429075677,
+    "conscientiousness": 0.4632020118524264,
+    "extraversion": 0.46583329917066996,
+    "agreeableness": 0.32760993331262406,
+    "neuroticism": 0.5011799001028057
+  },
+  "conformal_methods": [
+    "adaptive",
+    "constant"
+  ]
+}
