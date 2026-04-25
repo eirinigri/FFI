@@ -27,3 +27,16 @@ __pycache__/
 # ── OS artifacts ────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+
+# ── LaTeX / BibTeX build artifacts ─────────────────────────────
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.synctex.gz
+*.toc
