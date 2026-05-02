@@ -1,14 +1,10 @@
-# ── Large dataset directories (data lives outside Git) ─────────
-training/
-validation/
-testing/
-feature_cache/
+# Data splits and caches
+data/cache/
+data/splits/training/
+data/splits/validation/
+data/splits/testing/
 
-# Exceptions: keep annotation/label files
-!training/*.pkl
-!validation/*.pkl
-
-# ── Python virtual environments ─────────────────────────────────
+# Python environments
 venv/
 .venv/
 .venv_dml/
@@ -16,19 +12,28 @@ ppt_venv/
 env/
 ENV/
 
-# ── Python bytecode ─────────────────────────────────────────────
+# Python bytecode
 __pycache__/
 *.py[cod]
 *.pyo
 
-# ── Jupyter ─────────────────────────────────────────────────────
+# CatBoost / run dumps
+catboost_info/
+models/archived_runs/
+results/_raw/
+results/_debug/
+
+# Jupyter
 .ipynb_checkpoints/
 
-# ── OS artifacts ────────────────────────────────────────────────
+# Editor / local agent settings
+.claude/settings.local.json
+
+# OS artifacts
 .DS_Store
 Thumbs.db
 
-# ── LaTeX / BibTeX build artifacts ─────────────────────────────
+# LaTeX / BibTeX build artifacts
 *.aux
 *.bbl
 *.blg

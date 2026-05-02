@@ -1,16 +1,77 @@
-# FFI: Personality Detection from Speech
+# Personality Detection from Speech
 
-This repository contains the reproducible pipeline for the FFI thesis project on
-audio-only apparent personality prediction from the ChaLearn First Impressions
-V2 dataset. The core workflow uses `openSMILE` eGeMAPSv02 functionals as input,
-one `CatBoostRegressor` per trait, and split conformal prediction for calibrated
-uncertainty intervals.
+This repository is the reviewer-facing package for a bachelor's thesis on
+audio-only apparent personality prediction on the ChaLearn First Impressions V2
+benchmark. The project uses `openSMILE` eGeMAPSv02 acoustic features, CatBoost
+regression, and split conformal prediction to study trait predictability,
+uncertainty, and failure modes from short speech clips.
 
-## Environment
+## Thesis at a glance
 
-Install the Python dependencies listed in [requirements.txt](/Users/pswmi64/Desktop/kaf10/FFI/requirements.txt).
+- Thesis PDF: [thesis.pdf](/Users/pswmi64/Desktop/kaf10/FFI/thesis.pdf)
+- Thesis source: [thesis.tex](/Users/pswmi64/Desktop/kaf10/FFI/thesis.tex)
+- Main figures: [figures/](/Users/pswmi64/Desktop/kaf10/FFI/figures)
+- Main results tables: [results/main_models/](/Users/pswmi64/Desktop/kaf10/FFI/results/main_models)
+- Robustness checks: [results/robustness/](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness)
+- Trained models: [models/final_catboost/](/Users/pswmi64/Desktop/kaf10/FFI/models/final_catboost)
 
-Typical setup:
+## Main findings
+
+- Audio-only CatBoost reaches trait-wise test CCC values of `0.328-0.501`, with
+  macro CCC `0.448`.
+- The model is strongest on moderate labels and degrades at rare low/high
+  extremes.
+- Under the stricter disjoint calibration protocol, constant conformal achieves
+  average coverage `0.889` at mean width `0.398`, while the adaptive
+  virtual-ensemble baseline reaches `0.905` only by widening to `0.547`.
+- Strong target correlation does not make the tested multitask baselines beat
+  the single-task CatBoost reference.
+
+## Repository map
+
+```text
+FFI/
+  README.md
+  thesis.pdf
+  thesis.tex
+  references.bib
+  requirements.txt
+  scripts/              Runnable entry points
+  src/                  Helper modules
+  data/
+    processed/          Feature tables used by the experiments
+    splits/             training / validation / testing dataset folders
+  figures/
+    conceptual/         External conceptual figures used in the thesis
+    dataset_challenges/ Dataset-level diagnostics
+    model_results/      Thesis-ready result figures
+  results/
+    main_models/        Main CatBoost metrics and summary tables
+    tabular_baselines/  CatBoost vs XGBoost comparison outputs
+    multitask/          Multitask baseline outputs
+    robustness/         Bootstrap and disjoint-conformal checks
+  models/
+    final_catboost/     Final CatBoost models and conformal configs
+    residual_models/    Residual uncertainty models
+    archived_runs/      Non-reviewer-facing training dumps / old run artifacts
+  docs/                 Repo guide, notes, overview slides
+```
+
+## What to look at first
+
+1. [thesis.pdf](/Users/pswmi64/Desktop/kaf10/FFI/thesis.pdf)
+2. [results/main_models/training_results.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/main_models/training_results.csv)
+3. [results/robustness/model_ci_summary.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness/model_ci_summary.csv)
+4. [results/robustness/error_by_label_band.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness/error_by_label_band.csv)
+5. [figures/model_results/](/Users/pswmi64/Desktop/kaf10/FFI/figures/model_results)
+
+For a compact orientation to the layout:
+- [docs/repo_guide.md](/Users/pswmi64/Desktop/kaf10/FFI/docs/repo_guide.md)
+- [docs/experiment_index.md](/Users/pswmi64/Desktop/kaf10/FFI/docs/experiment_index.md)
+
+## Reproduce the main pipeline
+
+Install dependencies:
 
 ```bash
 python3 -m venv .venv
@@ -18,104 +79,60 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The project expects the official `training/`, `validation/`, and `testing/`
-folders to exist under the repo root when feature extraction is run.
-
-## Canonical Workflow
-
-### 1. Extract features
+Extract features from the official splits:
 
 ```bash
-python extract_features.py --data_dir . --output features.csv
+python scripts/extract_features.py \
+  --data_dir data/splits \
+  --output data/processed/features.csv
 ```
 
-This creates `features.csv`, containing:
-
-- `88` eGeMAPSv02 functionals
-- `file`
-- `split`
-- five target columns: `target_openness`, `target_conscientiousness`,
-  `target_extraversion`, `target_agreeableness`, `target_neuroticism`
-
-### 2. Train, evaluate, calibrate, and export thesis outputs
+Train the main CatBoost pipeline:
 
 ```bash
-python train_catboost.py --features features.csv --model_dir models --cv_folds 5
+python scripts/train_catboost.py \
+  --features data/processed/features.csv \
+  --model_dir models/final_catboost \
+  --residual_dir models/residual_models \
+  --results_dir results/main_models \
+  --plots_dir figures/model_results
 ```
 
-This is the main reproducibility entrypoint. It performs:
-
-- 5-fold CV on the official training split
-- final CatBoost training with validation-set early stopping
-- test-set evaluation for all five traits
-- constant conformal calibration and evaluation
-- adaptive conformal calibration and evaluation using CatBoost virtual ensembles
-- lightweight baselines (`DummyRegressor` mean and `Ridge`)
-- plot generation and CSV/JSON export
-
-Useful optional flags:
+Generate dataset challenge figures:
 
 ```bash
-python train_catboost.py --skip_baselines
-python train_catboost.py --comparison_output custom_model_comparison.csv
+python scripts/dataset_challenges.py \
+  --input data/processed/features.csv \
+  --output_dir figures/dataset_challenges
 ```
 
-### 3. Predict on a single audio clip
+Run the robustness checks:
 
 ```bash
-python predict.py testing/b8GPFr11adA.003.wav --model_dir models --method adaptive
+python scripts/robustness_checks.py \
+  --features data/processed/features.csv \
+  --model_dir models/final_catboost \
+  --output_dir results/robustness
 ```
 
-This prints trait scores and conformal intervals when the conformal configs are
-present in `models/`.
-
-### 4. Generate dataset challenge plots
+Predict on one clip:
 
 ```bash
-python dataset_challenges.py --input features.csv
+python scripts/predict.py \
+  data/splits/testing/b8GPFr11adA.003.wav \
+  --model_dir models/final_catboost \
+  --residual_dir models/residual_models \
+  --method adaptive
 ```
 
-This writes publication-style dataset diagnostics to `challenge_plots/`.
+## Notes on data and artifacts
 
-## Main Artifacts
-
-After a successful training run, the following files are the key outputs:
-
-- `models/training_results.csv`
-  CatBoost test-set metrics per trait (`CCC`, `RMSE`, `MAE`, `R^2`)
-- `models/conformal_evaluation.csv`
-  Constant and adaptive conformal metrics per trait (`coverage`, `mean_width`,
-  `median_width`, `SSC`) plus calibration notes
-- `models/baseline_results.csv`
-  Test-set metrics for `DummyMean` and `Ridge`
-- `models/model_comparison.csv`
-  Combined comparison table for CatBoost and baselines
-- `models/catboost_learning_history.csv`
-  Per-iteration train/validation RMSE for each trait model
-- `models/run_summary.json`
-  Reproducibility metadata, split sizes, trait label mapping, and calibration note
-- `models/conformal_config.json`
-  Constant conformal calibration state
-- `models/adaptive_conformal_config.json`
-  Adaptive conformal calibration state
-- `models/plots/`
-  Thesis-ready visual outputs including CV plots, scatter plots, feature
-  importances, residual diagnostics, interval diagnostics, baseline
-  comparison charts, and run-process figures such as learning curves and early
-  stopping summaries
-
-## Trait Naming
-
-The dataset column remains `neuroticism` for compatibility with the existing
-features and scripts. In thesis-facing outputs, the label is rendered as
-`Non-Neuroticism` to reflect that the ChaLearn labels were inverted so that
-higher values correspond to lower neuroticism.
-
-## Known Limitations
-
-- The official validation split is reused for CatBoost early stopping and for
-  conformal calibration in this version.
-- The project is intentionally audio-only and does not use the visual or text
-  modalities available in First Impressions V2.
-- The target labels reflect apparent personality judgments and may encode
-  demographic and perceptual biases present in the original annotation process.
+- This repo is optimized for reviewer browsing, not for preserving every raw
+  working artifact in the root directory.
+- Local virtual environments, CatBoost training dumps, LaTeX aux files, and
+  unrelated personal media have been moved out of the main view or archived.
+- `models/archived_runs/` contains old run-specific artifacts that are not
+  needed to understand the thesis claims.
+- The official `training`, `validation`, and `testing` media folders are kept
+  under [data/splits/](/Users/pswmi64/Desktop/kaf10/FFI/data/splits) because
+  feature extraction depends on them.
