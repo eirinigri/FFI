@@ -1,0 +1,38 @@
+{
+  "features_path": "features.csv",
+  "output_dir": "models/tabular_model_baselines",
+  "n_features": 88,
+  "split_sizes": {
+    "training": 6000,
+    "validation": 2000,
+    "testing": 2000
+  },
+  "macro_ccc_ranking": [
+    {
+      "model": "SingleTaskCatBoost",
+      "ccc": 0.4480624657458566,
+      "rmse": 0.12403424654322714,
+      "mae": 0.09903608108364055,
+      "r2": 0.28289822551730126,
+      "fit_seconds": 55.515815019607544
+    },
+    {
+      "model": "SingleTaskXGBoost",
+      "ccc": 0.44161718921944465,
+      "rmse": 0.12478803640472429,
+      "mae": 0.09954945443868458,
+      "r2": 0.27406128181365463,
+      "fit_seconds": 41.29893088340759
+    }
+  ],
+  "skipped_models": {
+    "SingleTaskTabPFN": "TabPFN requires a one-time license acceptance to download"
+  },
+  "trait_labels": {
+    "openness": "Openness",
+    "conscientiousness": "Conscientiousness",
+    "extraversion": "Extraversion",
+    "agreeableness": "Agreeableness",
+    "neuroticism": "Non-Neuroticism"
+  }
+}

@@ -1,0 +1,21 @@
+level,trait,trait_label,model,comparison,metric,point_estimate,ci_lower_95,ci_upper_95,prob_gt_zero
+trait_ci,openness,Openness,CatBoost,,ccc,0.48248718429075677,0.4520281384770329,0.5079692665895628,
+trait_ci,conscientiousness,Conscientiousness,CatBoost,,ccc,0.4632020118524264,0.43477089417325543,0.4908743948652938,
+trait_ci,extraversion,Extraversion,CatBoost,,ccc,0.46583329917066996,0.434471542281977,0.4924466476725974,
+trait_ci,agreeableness,Agreeableness,CatBoost,,ccc,0.32760993331262406,0.29559641005051884,0.35514392838229136,
+trait_ci,neuroticism,Non-Neuroticism,CatBoost,,ccc,0.5011799001028057,0.4728851783856111,0.5276913838213277,
+macro_ci,macro_average,Macro Average,CatBoost,,ccc,0.4480624657458566,0.4241046867395307,0.4683945394737529,
+macro_ci,macro_average,Macro Average,Ridge,,ccc,0.3435428552304945,0.31051629249300233,0.37961494491312037,
+macro_ci,macro_average,Macro Average,XGBoost,,ccc,0.44161718921944465,0.41799265767468263,0.46179561050235546,
+macro_delta,macro_average,Macro Average,,CatBoost - Ridge,ccc_delta,0.10451961051536213,0.07615000584505593,0.13508231034251875,1.0
+macro_delta,macro_average,Macro Average,,CatBoost - XGBoost,ccc_delta,0.006445276526411969,0.0004597574064053286,0.012125767357892458,0.979
+trait_delta,openness,Openness,,CatBoost - Ridge,ccc_delta,0.07584820060619257,0.05800998359044105,0.09553755580625915,1.0
+trait_delta,conscientiousness,Conscientiousness,,CatBoost - Ridge,ccc_delta,0.1508681227664888,0.10924810184753235,0.20113414695971898,1.0
+trait_delta,extraversion,Extraversion,,CatBoost - Ridge,ccc_delta,0.06908608502578917,0.04947073803490957,0.09039816388185026,1.0
+trait_delta,agreeableness,Agreeableness,,CatBoost - Ridge,ccc_delta,0.09045188675996901,0.062231516469251735,0.11876629448733257,1.0
+trait_delta,neuroticism,Non-Neuroticism,,CatBoost - Ridge,ccc_delta,0.13634375741837085,0.08108807080877466,0.20678024406196488,1.0
+trait_delta,openness,Openness,,CatBoost - XGBoost,ccc_delta,0.003428995115868916,-0.007745083198454563,0.014263185112995132,0.73
+trait_delta,conscientiousness,Conscientiousness,,CatBoost - XGBoost,ccc_delta,-0.0021313991505093055,-0.01568876951338013,0.010275341061868504,0.389
+trait_delta,extraversion,Extraversion,,CatBoost - XGBoost,ccc_delta,-0.01451293319764524,-0.027156675866533166,-0.002847825168100196,0.009
+trait_delta,agreeableness,Agreeableness,,CatBoost - XGBoost,ccc_delta,0.022781985432866636,0.009218424124138846,0.03609284368751481,1.0
+trait_delta,neuroticism,Non-Neuroticism,,CatBoost - XGBoost,ccc_delta,0.022659734431478284,0.011329768117693519,0.033697542177027924,1.0
