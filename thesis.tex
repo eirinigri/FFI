@@ -83,7 +83,7 @@
 
 \vfill
 
-{\large April 21, 2026}
+{\large May 2026}
 \end{titlepage}
 
 % ================================================================
@@ -243,8 +243,8 @@ correlation actually translates into better multitask prediction, and shows that
 simple joint models still do not beat the single-task speech-only baseline on
 this feature representation.  Taken together, these contributions position the
 thesis as an insight-driven empirical study: speech-only APP is meaningfully
-predictive on First Impressions, but it remains below the multimodal ceiling of
-the benchmark and fails most clearly on rare extreme judgments.
+predictive on First Impressions, but it has access to less information than
+multimodal systems and fails most clearly on rare extreme judgments.
 
 The remainder of the thesis is organised as follows.  Chapter~2 reviews the
 psychological and computational background of personality computing, acoustic
@@ -927,7 +927,7 @@ as the primary evaluation criterion~\cite{lin1989concordance}.
   \label{fig:challenge4}
 \end{figure}
 
-\textbf{Challenge 5 -- Distribution shift across splits.}
+\textbf{Validation check -- Split consistency.}
 Figure~\ref{fig:challenge5} shows KDE curves for training, validation, and
 test splits for each trait.  The main question here is simple: do the train,
 validation, and test sets look broadly similar, or is one split obviously
@@ -938,14 +938,15 @@ Kolmogorov--Smirnov (KS) check for each trait.  In every case, the difference wa
 ($p = 0.296$--$0.975$).  This suggests that the official split does not contain
 an obvious marginal shift in the one-dimensional trait labels.  In other words, the
 difficulties described in Challenges~1--4 appear to be properties of the dataset
-itself, not artefacts of one unusual split.  At the same time, this is only a
+itself, not artefacts of one unusual split.  This is therefore a validation
+check rather than a fifth dataset challenge.  At the same time, it is only a
 basic check: it can miss more complex multivariate or subgroup shifts~\cite{rabanser2019failing,
 hensel2024magdiff,koch2024postmarket}.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{challenge5_split_consistency.png}
-  \caption{Challenge~5: Split consistency.  Training, validation, and test
+  \caption{Split consistency check.  Training, validation, and test
     distributions are visually very similar for all five traits.  A simple
     train-vs.-test KS check also finds only small differences, suggesting no
     obvious split-induced marginal shift in the one-dimensional trait
@@ -1006,6 +1007,8 @@ questions at once: how to predict each trait, and how confident the predictor is
 about that answer.
 
 Figure~\ref{fig:pipeline_overview} shows the end-to-end processing chain.
+The code, processed artifacts, and thesis source are available at
+\url{https://github.com/eirinigri/FFI}.
 
 \begin{figure}[H]
   \centering
@@ -1258,29 +1261,31 @@ models on the official test partition (2\,000 clips).
 
 \begin{table}[ht]
 \centering
-\caption{CatBoost regression results on the 2\,000-clip test set.}
+\caption{CatBoost regression results on the 2\,000-clip test set.  CCC
+  intervals are 95\% bootstrap confidence intervals.}
 \label{tab:main_results}
 \renewcommand{\arraystretch}{1.2}
-\begin{tabular}{lrrrr}
+\begin{tabular}{lrrrrr}
 \toprule
-\textbf{Trait} & \textbf{CCC} & \textbf{RMSE} & \textbf{MAE} & \textbf{$R^2$} \\
+\textbf{Trait} & \textbf{CCC} & \textbf{95\% CI} & \textbf{RMSE} & \textbf{MAE} & \textbf{$R^2$} \\
 \midrule
-Openness          & 0.482 & 0.121 & 0.097 & 0.306 \\
-Conscientiousness & 0.463 & 0.128 & 0.101 & 0.301 \\
-Extraversion      & 0.466 & 0.127 & 0.102 & 0.289 \\
-Agreeableness     & 0.328 & 0.120 & 0.096 & 0.186 \\
-Non-Neuroticism   & 0.501 & 0.125 & 0.100 & 0.333 \\
+Openness          & 0.482 & [0.452, 0.508] & 0.121 & 0.097 & 0.306 \\
+Conscientiousness & 0.463 & [0.435, 0.491] & 0.128 & 0.101 & 0.301 \\
+Extraversion      & 0.466 & [0.434, 0.492] & 0.127 & 0.102 & 0.289 \\
+Agreeableness     & 0.328 & [0.296, 0.355] & 0.120 & 0.096 & 0.186 \\
+Non-Neuroticism   & 0.501 & [0.473, 0.528] & 0.125 & 0.100 & 0.333 \\
 \midrule
-\textbf{Average}  & \textbf{0.448} & \textbf{0.124} & \textbf{0.099} & \textbf{0.283} \\
+\textbf{Average}  & \textbf{0.448} & \textbf{[0.424, 0.468]} & \textbf{0.124} & \textbf{0.099} & \textbf{0.283} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 Three things stand out in Table~\ref{tab:main_results}.  All five traits show
-non-trivial CCC, in the range 0.328--0.501.  The trait ranking is stable:
-Non-Neuroticism, Openness, and Extraversion are the easiest to predict from
-speech alone, while Agreeableness is clearly the hardest.  And the absolute
-errors are compact even though the explained variance is only moderate.  That
+non-trivial CCC, in the range 0.328--0.501.  Non-Neuroticism and Openness are
+the strongest traits numerically, while Agreeableness is clearly the weakest.
+The middle three traits are close enough that their exact ordering should not
+be overinterpreted.  The absolute errors are compact even though the explained
+variance is only moderate.  That
 combination fits the task: apparent personality labels are subjective,
 crowd-derived, and concentrated around the middle of the scale, so the model
 can stay close on the $[0,1]$ scale while still leaving a lot of variance
@@ -1289,10 +1294,11 @@ unexplained.
 Bootstrap confidence intervals show that these CCC values are not razor-thin
 point estimates.  The 95\% intervals are 0.452--0.508 for Openness,
 0.435--0.491 for Conscientiousness, 0.434--0.492 for Extraversion,
-0.296--0.355 for Agreeableness, and 0.473--0.528 for Non-Neuroticism; the
-macro-average CCC is 0.448 with a 95\% interval of 0.424--0.468.  So the trait
-ordering is not just visually plausible in Table~\ref{tab:main_results}; it is
-also stable under paired resampling of the 2\,000-clip test set.
+0.296--0.355 for Agreeableness, and 0.473--0.528 for Non-Neuroticism.  The
+macro-average CCC is 0.448 with a 95\% interval of 0.424--0.468.  These
+intervals support the broad conclusion that Agreeableness is the hardest trait
+and Non-Neuroticism and Openness are among the strongest, but they also show why
+small differences among the middle traits should be treated cautiously.
 
 It is worth keeping the difficulty of the task in mind when reading these
 numbers.  We use speech alone, with no lexical or visual information, and the
@@ -1449,8 +1455,12 @@ SSC is where the two methods actually differ.  For constant-width intervals,
 SSC sits near overall coverage by construction, because every interval has the
 same width and there is essentially no meaningful size stratification.
 Adaptive intervals show SSC around 0.703--0.725, substantially below their
-overall coverage.  That means the virtual ensemble is not ranking hard and easy
-samples especially well: it widens many intervals, but not in a sharply
+overall coverage.  That means at least one interval-width bin is undercovered
+even when the overall marginal coverage looks close to target.  This is the
+failure mode that matters for uncertainty estimates: the method can produce
+intervals that look confident but are not covered often enough inside their own
+width group.  The virtual ensemble is therefore not ranking hard and easy
+samples especially well.  It widens many intervals, but not in a sharply
 discriminative way.  This is why the adaptive method looks valid at the
 marginal level while still being inefficient and only weakly adaptive in
 practice.  The critique is intentionally narrow.  It applies to this
@@ -1473,11 +1483,14 @@ needs much wider intervals to maintain coverage.  The reused-validation results
 remain useful as a sensitivity check, but not as the thesis headline.
 
 \textbf{Sample-level interval visualisation.}
-Figure~\ref{fig:conformal_intervals_open} shows 80 test samples (sorted by
-predicted score) for Openness under both methods.  These panels come from the
-larger reused-validation protocol and should be read as illustrative rather than
-as the strictest headline estimate.  Green dots are correctly covered samples;
-red crosses fall outside the interval.  The constant-width band (left panel) is
+Figure~\ref{fig:conformal_intervals_open} shows a seeded random subset of 80
+test samples for Openness under both methods.  The subset is sorted by predicted
+score only after sampling, so the line is easier to read.  The choice of 80 is
+for legibility; the coverage numbers in Table~\ref{tab:conformal_results} are
+computed on all 2\,000 test clips.  These panels come from the larger
+reused-validation protocol and should be read as illustrative rather than as the
+strictest headline estimate.  Green dots are correctly covered samples; red
+crosses fall outside the interval.  The constant-width band (left panel) is
 uniform and tightly wraps the predicted trajectory, while the adaptive band
 (right panel) is visibly wider and uneven---wider at the extremes where the
 virtual ensemble disagrees more.
@@ -1648,24 +1661,77 @@ explained variance.
 \label{sec:baselines}
 
 Before comparing against numbers from other papers, we first compare CatBoost
-against simple baselines on the same split.  Table~\ref{tab:baseline_internal}
-does this with two references: a mean predictor (DummyMean) and a linear Ridge
-regressor.  Holding the dataset, split, and metrics fixed isolates what the
-nonlinear model is contributing.
+against models trained on the same split.  The most important competitor is
+XGBoost, because it is the closest alternative in modelling family: both methods
+are gradient-boosted tree regressors for tabular data.  Benchmarking work has
+been clear that no single gradient-boosting package wins across all tabular
+regression tasks~\cite{hancock2020catboostreview,boldini2023practical}, so this
+same-split comparison is the cleanest way to justify the choice of CatBoost on
+our acoustic features.
 
-These two baselines were chosen for diagnostic reasons rather than as an
-exhaustive survey of all historical classifiers.  DummyMean tests whether the
-model improves over the strong central tendency of the labels: if most apparent
-personality scores lie near the middle of the scale, a useful model must first
-beat a predictor that always returns the training-set mean.  Ridge then tests a
-stronger but still transparent hypothesis: whether a regularised linear
-combination of the 88 acoustic features is sufficient.  Earlier speech-personality
-work has used alternatives such as support-vector and hidden-Markov models
+\begin{table}[H]
+\centering
+\caption{Same-split comparison between CatBoost and XGBoost on the official test set.}
+\label{tab:tabular_model_comparison}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Macro CCC} & \textbf{Macro RMSE} & \textbf{Macro MAE} & \textbf{Macro $R^2$} \\
+\midrule
+CatBoost & \textbf{0.448} & \textbf{0.124} & \textbf{0.099} & \textbf{0.283} \\
+XGBoost  & 0.442 & 0.125 & 0.100 & 0.274 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The result is close but informative.  XGBoost is slightly better on
+Conscientiousness and Extraversion; CatBoost is better on Openness,
+Agreeableness, and Non-Neuroticism, and wins the macro-average CCC (0.448 vs.\
+0.442) and macro $R^2$ (0.283 vs.\ 0.274).  The 95\% bootstrap interval for the
+CatBoost macro CCC is 0.424--0.468; for XGBoost it is 0.418--0.462.  To check
+whether the margin is just sampling noise, we ran a paired bootstrap on the
+2\,000-clip test set.  The macro-CCC delta $(\mathrm{CatBoost}-\mathrm{XGBoost})$
+was 0.0064 with a 95\% interval of $[0.0005, 0.0121]$, staying above zero in
+97.9\% of resamples.  The effect is small, but it supports keeping CatBoost as
+the main tabular regressor in this thesis.  We also intended to include a TabPFN
+baseline, since tabular foundation models have reported strong small-data
+performance~\cite{hollmann2025tabpfn}.  TabPFN could not be evaluated in our
+reproducibility environment because downloading the pretrained weights requires
+a one-time external license/token acceptance step that we could not perform from
+our setup.
+
+Figure~\ref{fig:tabular_baselines_ccc} summarises the trait-wise CCC comparison,
+while Figure~\ref{fig:tabular_baselines_macro} shows the same conclusion at the
+macro level.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{tabular_baselines_ccc.png}
+  \caption{Trait-wise CCC comparison between the final single-task CatBoost
+    baseline and a matched single-task XGBoost baseline on the official test
+    split.  CatBoost achieves the strongest macro-average performance even
+    though XGBoost is competitive on Conscientiousness and Extraversion.}
+  \label{fig:tabular_baselines_ccc}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.74\textwidth]{tabular_baselines_macro_summary.png}
+  \caption{Macro-level comparison of the tested tabular regressors.  CatBoost
+    retains the strongest average CCC and $R^2$, supporting its use as the main
+    speech-only regression model in the thesis.}
+  \label{fig:tabular_baselines_macro}
+\end{figure}
+
+The simpler DummyMean and Ridge baselines answer a different question: whether
+CatBoost is doing more than learning the label centre or a linear acoustic
+trend.  DummyMean tests whether the model improves over the strong central
+tendency of the labels.  Ridge tests whether a regularised linear combination of
+the 88 acoustic features is sufficient.  Earlier speech-personality work has
+used alternatives such as support-vector and hidden-Markov models
 \cite{gilpin2018perception,schuller2015survey}, but a fair SVR comparison would
-require a separate kernel and hyperparameter search.  In this thesis, the simple
-baselines are therefore used to establish central-tendency and linear-reference
-points, while the more direct nonlinear tabular competitor to CatBoost is tested
-later through XGBoost.
+require a separate kernel and hyperparameter search.  Here DummyMean and Ridge
+are diagnostic baselines, not the main competitors.
 
 \begin{table}[H]
 \centering
@@ -1729,72 +1795,6 @@ baselines across all five traits.
   \label{fig:gain_vs_baselines}
 \end{figure}
 
-The internal baselines show that nonlinear tree boosting is necessary, but they
-do not show that \emph{CatBoost} specifically is the right boosting choice.
-Benchmarking work has been clear that no single gradient-boosting package wins
-across all tabular regression
-tasks~\cite{hancock2020catboostreview,boldini2023practical}, so direct empirical
-comparison is the only way to settle this on our data.  To do so, we compared
-CatBoost against a single-task XGBoost regressor trained on the same 88-feature
-eGeMAPSv02 input and the same official split.  We also intended to include a
-TabPFN baseline, since tabular foundation models have reported strong small-data
-performance~\cite{hollmann2025tabpfn}.  TabPFN could not be evaluated in our
-reproducibility environment because downloading the pretrained weights requires
-a one-time external license/token acceptance step that we could not perform from
-our setup.
-
-\begin{table}[H]
-\centering
-\caption{Additional same-split tabular model comparison on the official test set.}
-\label{tab:tabular_model_comparison}
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{lrrrr}
-\toprule
-\textbf{Model} & \textbf{Macro CCC} & \textbf{Macro RMSE} & \textbf{Macro MAE} & \textbf{Macro $R^2$} \\
-\midrule
-CatBoost & \textbf{0.448} & \textbf{0.124} & \textbf{0.099} & \textbf{0.283} \\
-XGBoost  & 0.442 & 0.125 & 0.100 & 0.274 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The result is close but informative.  XGBoost is slightly better on
-Conscientiousness and Extraversion; CatBoost is better on Openness,
-Agreeableness, and Non-Neuroticism, and wins the macro-average CCC (0.448 vs.\
-0.442) and macro $R^2$ (0.283 vs.\ 0.274).  The 95\% bootstrap interval for the
-CatBoost macro CCC is 0.424--0.468; for XGBoost it is 0.418--0.462.  To check
-whether the margin is just sampling noise, we ran a paired bootstrap on the
-2\,000-clip test set.  The macro-CCC delta $(\mathrm{CatBoost}-\mathrm{XGBoost})$
-was 0.0064 with a 95\% interval of $[0.0005, 0.0121]$, staying above zero in
-97.9\% of resamples.  The effect is small, but it is not purely anecdotal on
-this split.  At trait level, CatBoost's gains over XGBoost are clearest on
-Agreeableness and Non-Neuroticism, while XGBoost keeps a small but consistent
-edge on Extraversion.  That is enough to keep CatBoost as the main thesis
-model: it is not just a convenient default, but the strongest tabular regressor
-we tested in the audio-only setting.  Figure~\ref{fig:tabular_baselines_ccc}
-summarises the trait-wise CCC comparison, while
-Figure~\ref{fig:tabular_baselines_macro} shows the same conclusion at the macro
-level.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.82\textwidth]{tabular_baselines_ccc.png}
-  \caption{Trait-wise CCC comparison between the final single-task CatBoost
-    baseline and a matched single-task XGBoost baseline on the official test
-    split.  CatBoost achieves the strongest macro-average performance even
-    though XGBoost is competitive on Conscientiousness and Extraversion.}
-  \label{fig:tabular_baselines_ccc}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.74\textwidth]{tabular_baselines_macro_summary.png}
-  \caption{Macro-level comparison of the tested tabular regressors.  CatBoost
-    retains the strongest average CCC and $R^2$, supporting its use as the main
-    speech-only regression model in the thesis.}
-  \label{fig:tabular_baselines_macro}
-\end{figure}
-
 \subsection{Multitask baseline study}
 \label{sec:multitask_baseline}
 
@@ -1806,10 +1806,11 @@ eGeMAPSv02 features, comparing three models: the single-task CatBoost setup
 used in the rest of the thesis, a joint CatBoost multiregression model trained
 with the \texttt{MultiRMSE} objective, and a lightweight multitask
 \texttt{MLPRegressor}.  The point was not to replace the main pipeline, but to
-test whether the trait correlations translate into an actual joint-supervision
-gain.
+test whether simple shared-output baselines benefit from the trait
+correlations.  The MLP was included as a lightweight multitask sanity check, not
+as a fully tuned neural baseline.
 
-The label-correlation structure is at least consistent with that hypothesis.
+The label-correlation structure makes this a reasonable question.
 Figure~\ref{fig:multitask_trait_corr} shows that every trait pair is positively
 correlated on every split.  A PCA on the five targets puts 75.5\% of the total
 label variance on a single dominant component, consistent with a broad latent
@@ -1832,8 +1833,8 @@ The shared structure is not only in the labels.  The single-task CatBoost
 residuals are also positively correlated across traits on the test set, which
 means that difficult clips tend to be difficult for several trait predictors at
 once.  This matters for interpretation: there are genuine shared failure modes
-in the speech-only setting, but their presence does not automatically mean that
-a joint model will outperform a good trait-specific one.
+in the speech-only setting, but their presence alone does not show that a joint
+model will outperform a good trait-specific one.
 
 \begin{figure}[H]
   \centering
@@ -1845,9 +1846,9 @@ a joint model will outperform a good trait-specific one.
   \label{fig:multitask_error_corr}
 \end{figure}
 
-The empirical comparison gives a mixed answer.  Single-task CatBoost reaches a
-macro-average CCC of 0.448; joint CatBoost reaches 0.443; the multitask MLP is
-much weaker at 0.247.  At trait level, joint CatBoost gains slightly on
+The empirical comparison gives a narrow answer.  Single-task CatBoost reaches a
+macro-average CCC of 0.448.  Joint CatBoost reaches 0.443.  The lightweight
+multitask MLP reaches 0.247.  At trait level, joint CatBoost gains slightly on
 Extraversion and Agreeableness but loses on Openness, Conscientiousness, and
 Non-Neuroticism.  Figure~\ref{fig:multitask_ccc} shows this directly.
 
@@ -1861,19 +1862,17 @@ Non-Neuroticism.  Figure~\ref{fig:multitask_ccc} shows this directly.
   \label{fig:multitask_ccc}
 \end{figure}
 
-The takeaway is mainly negative, but useful.  The shared label structure is
-real, and the shared error structure is real too, but on its own that is still
-not enough to beat a well-tuned single-task CatBoost pipeline on compact
-tabular acoustic features.  A reasonable reading is that the dominant latent
-factor mixes genuine cross-trait perceptual structure with annotation-level
-halo effects: a joint model can exploit part of that shared signal (which
-probably explains the small gains on Extraversion and Agreeableness), but
-trait-specific regressors are better at preserving the individual structure
-that drives the strongest point predictions.  We therefore keep the
-single-task CatBoost setup as the main thesis model, and the multitask
-experiment stands as evidence that correlated targets do not automatically
-translate into better joint prediction in this speech-only
-setting~\cite{laham2022halo,nisbett1977halo,principi2019biases}.
+The takeaway is limited, but useful.  The shared label structure is real, and
+the shared error structure is real too, but these simple multitask baselines did
+not improve over single-task CatBoost on this feature representation.  A
+reasonable reading is that the dominant latent factor mixes genuine cross-trait
+perceptual structure with annotation-level halo effects.  Joint CatBoost can
+use part of that shared signal, which may explain the small gains on
+Extraversion and Agreeableness, but the single-task models still give the
+strongest macro-average prediction.  We therefore keep the single-task CatBoost
+setup as the main thesis model.  A stronger neural multitask comparison would
+need systematic tuning of hidden sizes, regularisation, learning rate, and early
+stopping~\cite{laham2022halo,nisbett1977halo,principi2019biases}.
 
 \subsection{Comparison with prior speech-based APP work}
 
@@ -1903,7 +1902,7 @@ conditions~\cite{escalante2022modeling,barchi2023apparent,lukac2024speechbased}.
 \label{tab:prior_work_context}
 \renewcommand{\arraystretch}{1.2}
 \scriptsize
-\begin{tabular}{p{2.0cm} p{1.1cm} p{1.5cm} p{0.9cm} p{3.3cm} p{2.7cm}}
+\begin{tabular}{p{2.2cm} p{1.1cm} p{1.7cm} p{0.9cm} p{3.8cm} p{3.0cm}}
 \toprule
 \textbf{Study} & \textbf{Modality} & \textbf{Dataset} & \textbf{Metric} & \textbf{Reported result} & \textbf{Note} \\
 \midrule
@@ -1926,35 +1925,14 @@ Barchi et al.~\cite{barchi2023apparent}
   & FIv2 (official split)
   & $R^2$
   & Best model (DNN + wav2vec~2.0): O=0.34, C=0.36, E=0.35, A=0.22, N=0.36; avg $R^2$=0.33
-  & Speech-only, FIv2; $R^2$ not CCC — trait ordering matches ours \\[4pt]
-
-Lukac~\cite{lukac2024speechbased}
-  & Speech + text
-  & Custom self-report (2\,045 UK participants)
-  & Pearson $r$
-  & N=0.39, A=0.38, C=0.36, O=0.29, E=0.26
-  & Self-reported (not apparent) personality; different task and corpus \\[4pt]
+  & Speech-only, FIv2; $R^2$ not CCC -- trait ordering matches ours \\[4pt]
 
 \textbf{This thesis}
   & Audio-only
   & \textbf{FIv2 (official split)}
   & \textbf{CCC}
   & \textbf{O=0.482, C=0.463, E=0.466, A=0.328, N=0.501; macro=0.448}
-  & eGeMAPS + CatBoost; direct reference point for this work \\[4pt]
-
-G{\"u}{\c{c}}l{\"u}t{\"u}rk et al.~\cite{gucluturk2018multimodal}
-  & A+V+T
-  & FIv2
-  & $1-$MAE
-  & O=0.911, C=0.915, E=0.911, A=0.911, N=0.910; avg=0.912
-  & Multimodal (audio + video + text); $1-$MAE $\neq$ CCC \\[4pt]
-
-Escalante et al.\ challenge winner~\cite{escalante2022modeling}
-  & A+V+T
-  & FIv2
-  & $1-$MAE
-  & O=0.917, C=0.920, E=0.921, A=0.914, N=0.915; avg$\approx$0.917
-  & Best published FIv2 system; multimodal upper bound \\
+  & eGeMAPS + CatBoost; direct reference point for this work \\
 
 \bottomrule
 \end{tabular}
@@ -1968,12 +1946,13 @@ metrics are available for our model: our $R^2$ averages 0.283 against their
 0.33 with wav2vec 2.0 features.  That gap is expected given the difference
 in feature representations: wav2vec 2.0 is a large pretrained transformer
 that encodes deep contextual speech representations, while eGeMAPSv02 is a
-compact hand-crafted feature set.  The multimodal systems of
-G{\"u}{\c{c}}l{\"u}t{\"u}rk et al.\ and the FIv2 challenge winner both report
-$1-$MAE scores around 0.91--0.92, but these numbers measure a different
-quantity from CCC and should not be read as a direct performance gap.  The
-present model is best understood as a meaningful speech-only baseline, not as
-a claim on the multimodal leaderboard.
+compact hand-crafted feature set.  The present model is therefore best
+understood as a meaningful speech-only baseline on First Impressions, not as a
+claim that compact acoustic features should match stronger pretrained speech
+encoders.  For reference, the same CatBoost predictions have a macro MAE of
+0.099, which corresponds to $1-\mathrm{MAE}\approx0.901$ on the ChaLearn-style
+score.  This is only a scale reference, not a controlled comparison with
+challenge systems.
 
 \section{Threats to Validity}
 
@@ -1990,8 +1969,8 @@ disjoint 1\,000/1\,000 split, but the thesis also discusses a secondary
 data-efficient rerun that reuses the full validation split for both roles.  The
 secondary protocol is useful as a sensitivity check, not as the cleanest
 finite-sample guarantee one could claim~\cite{angelopoulos2021gentle}.  And the
-thesis is audio-only by design, so what we can say is about what speech alone reveals, not about the full
-multimodal ceiling of the benchmark.
+thesis is audio-only by design, so what we can say is about what speech alone
+reveals, not about the full multimodal benchmark.
 
 
 % ================================================================
@@ -2016,20 +1995,22 @@ The main empirical findings are:
 
 \begin{enumerate}
   \item \textbf{Predictability varies by trait.}  Non-Neuroticism, Openness,
-    and Extraversion are the easiest to predict from speech; Agreeableness is
-    the hardest.  The ordering matches the speech-based APP
-    literature~\cite{mohammadi2012automatic,schuller2015survey}, and the new
-    error-band analysis shows why: the model is reasonably stable in the dense
-    middle of the label range but degrades sharply on the rare low and high
-    extremes, with systematic overprediction of low scores and underprediction
-    of high scores.
+    and Extraversion have the highest point estimates, while Agreeableness is
+    clearly the weakest.  The bootstrap intervals show that the exact ordering
+    of the middle traits should not be overinterpreted.  This broad pattern
+    matches the speech-based APP literature~\cite{mohammadi2012automatic,schuller2015survey},
+    and the new error-band analysis shows why: the model is reasonably stable
+    in the dense middle of the label range but degrades sharply on the rare low
+    and high extremes, with systematic overprediction of low scores and
+    underprediction of high scores.
 
   \item \textbf{Compact acoustic features are competitive.}  With only 88
     utterance-level eGeMAPS functionals, the CatBoost models reach CCC values
     in the 0.328--0.501 range, in line with prior work that used larger
-    feature sets or stronger speech representations on related corpora, while
-    still remaining below the multimodal ceiling reported on First Impressions-
-    style benchmarks~\cite{guidi2019analysis,lee2021speech,escalante2022modeling,
+    feature sets or stronger speech representations on related corpora.  The
+    result should still be read as speech-only evidence, because multimodal
+    First Impressions systems use extra visual and sometimes lexical
+    information~\cite{guidi2019analysis,lee2021speech,escalante2022modeling,
     gucluturk2018multimodal}.
 
   \item \textbf{CatBoost is the best tabular regressor we tested.}  A
@@ -2051,12 +2032,13 @@ The main empirical findings are:
     distributional assumptions, but validity and adaptivity remain separate
     goals~\cite{angelopoulos2021gentle}.
 
-  \item \textbf{Strong label correlation does not automatically imply better
-    multitask prediction.}  The five labels share a dominant latent
-    component, yet the joint CatBoost multiregression model still falls
-    slightly short of the single-task baseline on macro-average CCC.  The
-    shared annotation structure is real, but on this acoustic representation
-    well-tuned trait-specific regressors are the stronger practical choice.
+  \item \textbf{The simple multitask baselines did not improve the result.}  The
+    five labels share a dominant latent component, yet the joint CatBoost
+    multiregression model still falls slightly short of the single-task
+    baseline on macro-average CCC.  The lightweight multitask MLP is weaker, but
+    it should be read as a simple sanity check rather than a tuned neural
+    baseline.  On this acoustic representation, the tested evidence still
+    favours trait-specific CatBoost models.
 \end{enumerate}
 
 \section{Interpretation of the Results}
@@ -2104,18 +2086,18 @@ Three aspects of the methodology are worth highlighting.
     personality impression~\cite{eyben2016gemaps,prokhorenkova2018catboost}.
 
   \item \textbf{Calibrated uncertainty.}  The conformal wrapper turns
-    point predictions into statistically valid intervals at no additional
-    training cost and without distributional assumptions.  This is useful
-    in a research setting where uncertainty has to be communicated honestly,
-    and important in any high-stakes use, where this type of system would
-    need especially cautious interpretation and human
-    oversight~\cite{angelopoulos2021gentle}.
+    point predictions into marginally calibrated intervals under the stated
+    split-conformal protocol, without distributional assumptions.  This is
+    useful in a research setting where uncertainty has to be communicated
+    honestly.  It prevents point predictions from looking more certain than
+    they are, but it does not make the system suitable for operational or
+    high-stakes decision-making~\cite{angelopoulos2021gentle}.
 
   \item \textbf{Reproducibility.}  The pipeline uses a standardised feature
     set (eGeMAPSv02), a documented model (CatBoost with fixed hyperparameters
-    and a fixed seed), and the official dataset split.  All results can be
-    reproduced and directly compared with prior or future
-    work~\cite{eyben2016gemaps,prokhorenkova2018catboost,escalante2016chalearn}.
+    and a fixed seed), and the official dataset split.  The main results can be
+    reproduced on the documented split, and future work can compare against the
+    same artifacts~\cite{eyben2016gemaps,prokhorenkova2018catboost,escalante2016chalearn}.
 \end{enumerate}
 
 \section{Limitations}
@@ -2151,13 +2133,22 @@ There are limitations worth being upfront about.
     help quantify how much of the remaining error is due to the compact
     hand-engineered representation rather than the speech-only setting itself~\cite{barchi2023apparent,lukac2024speechbased}.
 
-  \item \textbf{Conformal calibration set overlap.}  The validation split is
-    reused in one secondary sensitivity experiment for both the early-stopping
-    monitor and the conformal calibration split.  That dual use can slightly
-    inflate the reported coverage and weakens the strictest split-conformal
-    reading.  The main thesis result now uses a disjoint 1\,000/1\,000 split,
-    but a cleaner final design would still dedicate an untouched calibration
-    split from the start rather than introducing it as a robustness rerun.
+  \item \textbf{Background audio.}  FIv2 clips come from unconstrained YouTube
+    videos, so some recordings may contain background music, room noise, or
+    other non-speech audio~\cite{escalante2022modeling,barchi2023apparent}.
+    This thesis does not run music detection, source separation, or clip
+    filtering.  Since several useful features are loudness-related or spectral,
+    we cannot rule out that part of the signal reflects recording context rather
+    than only speaker vocal behaviour.  Future work should include speech/music
+    activity detection or source separation before drawing stronger conclusions
+    about vocal cues.
+
+  \item \textbf{Conformal protocol.}  The main conformal result uses a disjoint
+    1\,000/1\,000 split of the official validation partition, with separate
+    clips for early stopping and calibration.  The thesis also reports a
+    secondary sensitivity check that reuses the full validation split for both
+    roles.  That secondary result is useful for comparison, but it is not the
+    cleanest split-conformal protocol and should be read more cautiously.
 \end{itemize}
 
 \section{Future Work}
@@ -2179,11 +2170,11 @@ Several directions follow naturally from this work.
     learner without changing the speech-only scope of the
     thesis~\cite{barchi2023apparent,lukac2024speechbased}.
 
-  \item \textbf{Better multitask designs.}  Chapter~5 showed that simple
-    joint CatBoost and multitask-MLP baselines do not beat the single-task
-    reference.  A more targeted next step would be to try richer multitask
-    architectures, for example shared encoders with trait-specific heads,
-    target chaining, or two-stage residualised models, to see whether the
+  \item \textbf{Better multitask designs.}  Chapter~5 showed that the simple
+    joint CatBoost baseline and the lightweight multitask MLP did not beat the
+    single-task reference.  A more targeted next step would be to tune richer
+    multitask architectures, for example shared encoders with trait-specific
+    heads, target chaining, or two-stage residualised models, to see whether the
     label correlations can be exploited more
     effectively~\cite{barchi2023apparent}.
 
