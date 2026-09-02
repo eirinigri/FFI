@@ -1,0 +1,7 @@
+level,trait,trait_label,model,metric,point_estimate,ci_lower_95,ci_upper_95,bootstrap_unit,n_bootstrap,seed,n_test_clips,n_test_clusters
+trait_ci,openness,Openness,CatBoost,ccc,0.4170727370602492,0.3719334272775117,0.45805542656852793,video_id,5000,42,2000,590
+trait_ci,conscientiousness,Conscientiousness,CatBoost,ccc,0.31923151390534993,0.2723612150257697,0.36416950133180315,video_id,5000,42,2000,590
+trait_ci,extraversion,Extraversion,CatBoost,ccc,0.39368293576601365,0.35149325234865714,0.4327383320577774,video_id,5000,42,2000,590
+trait_ci,agreeableness,Agreeableness,CatBoost,ccc,0.2665228944263025,0.2222240738268911,0.30982248102638427,video_id,5000,42,2000,590
+trait_ci,neuroticism,Neuroticism,CatBoost,ccc,0.4328042269830746,0.3888785113189862,0.47324005899994837,video_id,5000,42,2000,590
+macro_ci,macro_average,Macro Average,CatBoost,ccc,0.3658628616281979,0.32810788898923754,0.4006981787505663,video_id,5000,42,2000,590

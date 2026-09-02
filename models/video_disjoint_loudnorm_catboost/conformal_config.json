@@ -1,0 +1,46 @@
+{
+  "alpha": 0.1,
+  "method": "constant",
+  "traits": {
+    "openness": {
+      "q_hat": 0.20315146329657296,
+      "alpha": 0.1,
+      "n_cal": 998,
+      "method": "constant",
+      "mean_score": 0.09866572227900028,
+      "median_score": 0.08183190456329717
+    },
+    "conscientiousness": {
+      "q_hat": 0.21752255577643115,
+      "alpha": 0.1,
+      "n_cal": 998,
+      "method": "constant",
+      "mean_score": 0.1097998072850918,
+      "median_score": 0.09339888187084242
+    },
+    "extraversion": {
+      "q_hat": 0.2123452488104639,
+      "alpha": 0.1,
+      "n_cal": 998,
+      "method": "constant",
+      "mean_score": 0.10344741969124216,
+      "median_score": 0.0869579299364005
+    },
+    "agreeableness": {
+      "q_hat": 0.20239137469016624,
+      "alpha": 0.1,
+      "n_cal": 998,
+      "method": "constant",
+      "mean_score": 0.09643445024414414,
+      "median_score": 0.08117326628282823
+    },
+    "neuroticism": {
+      "q_hat": 0.21788810221879384,
+      "alpha": 0.1,
+      "n_cal": 998,
+      "method": "constant",
+      "mean_score": 0.10648932190688705,
+      "median_score": 0.09037022095075259
+    }
+  }
+}

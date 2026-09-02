@@ -6,14 +6,14 @@
 - Single-task TabPFN regressor
 
 ## Experimental Setup
-- Features: 88-dimensional eGeMAPSv02 utterance-level vectors from `features.csv`.
+- Features: 88-dimensional eGeMAPSv02 utterance-level vectors from `data/processed/features.csv`.
 - Official split: 6,000 training / 2,000 validation / 2,000 testing.
 - Metrics: CCC, RMSE, MAE, R^2 on the official test split.
 - Validation split used only for early stopping in CatBoost and XGBoost.
 
 ## Macro CCC Ranking
-1. SingleTaskCatBoost: 0.448
-2. SingleTaskXGBoost: 0.442
+1. SingleTaskXGBoost: 0.369
+2. SingleTaskCatBoost: 0.366
 
 ## Skipped Models
 - SingleTaskTabPFN: TabPFN requires a one-time license acceptance to download

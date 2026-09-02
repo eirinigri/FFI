@@ -16,6 +16,8 @@ import os
 import sys
 from pathlib import Path
 
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -47,6 +49,9 @@ from train_tabular_model_baselines import (
     concordance_correlation_coefficient,
     load_dataset,
 )
+from src.plotting.paper import save_figure, setup_paper_style
+
+setup_paper_style()
 
 
 def train_catboost_predictions(X_train, Y_train, X_val, Y_val, X_test):
@@ -246,8 +251,8 @@ def plot_disjoint_conformal_summary(result_df, output_path):
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(traits, rotation=15)
     axes[0].set_ylabel("Coverage")
-    axes[0].set_title("Disjoint Calibration Coverage")
-    axes[0].grid(True, axis="y", alpha=0.25)
+    axes[0].set_title("(a) Coverage")
+    axes[0].set_ylim(0.84, 0.94)
     axes[0].legend()
 
     axes[1].bar(x - width / 2, const.loc[TRAITS, "mean_width"], width, label="Constant", color="#4C72B0", edgecolor="black")
@@ -255,26 +260,32 @@ def plot_disjoint_conformal_summary(result_df, output_path):
     axes[1].set_xticks(x)
     axes[1].set_xticklabels(traits, rotation=15)
     axes[1].set_ylabel("Mean interval width")
-    axes[1].set_title("Disjoint Calibration Interval Width")
-    axes[1].grid(True, axis="y", alpha=0.25)
+    axes[1].set_title("(b) Mean interval width")
 
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
 def run_disjoint_conformal_check(df, feature_cols, target_cols, output_dir):
     """Rerun conformal with a dedicated calibration half untouched by early stopping."""
     rng = np.random.default_rng(42)
-    df_train = df[df["split"] == "training"].reset_index(drop=True)
-    df_val = df[df["split"] == "validation"].reset_index(drop=True)
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df["split"] == "train"].reset_index(drop=True)
+        df_val_early = df[df["split"] == "validation"].reset_index(drop=True)
+        df_val_cal = df[df["split"] == "cp-calibration"].reset_index(drop=True)
+        df_test = df[df["split"] == "test"].reset_index(drop=True)
+    else:
+        df_train = df[df["split"] == "training"].reset_index(drop=True)
+        df_val = df[df["split"] == "validation"].reset_index(drop=True)
+        df_test = df[df["split"] == "testing"].reset_index(drop=True)
 
-    perm = rng.permutation(len(df_val))
-    early_idx = perm[: len(df_val) // 2]
-    cal_idx = perm[len(df_val) // 2 :]
-    df_val_early = df_val.iloc[np.sort(early_idx)].reset_index(drop=True)
-    df_val_cal = df_val.iloc[np.sort(cal_idx)].reset_index(drop=True)
+        perm = rng.permutation(len(df_val))
+        early_idx = perm[: len(df_val) // 2]
+        cal_idx = perm[len(df_val) // 2 :]
+        df_val_early = df_val.iloc[np.sort(early_idx)].reset_index(drop=True)
+        df_val_cal = df_val.iloc[np.sort(cal_idx)].reset_index(drop=True)
 
     X_train = df_train[feature_cols].values
     Y_train = df_train[target_cols].values
@@ -354,9 +365,15 @@ def run_disjoint_conformal_check(df, feature_cols, target_cols, output_dir):
 
 def run_bootstrap_check(df, feature_cols, target_cols, output_dir):
     """Train CatBoost/XGBoost on the official split and compute paired bootstrap CI."""
-    df_train = df[df["split"] == "training"].reset_index(drop=True)
-    df_val = df[df["split"] == "validation"].reset_index(drop=True)
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df["split"] == "train"].reset_index(drop=True)
+        df_val = df[df["split"] == "validation"].reset_index(drop=True)
+        df_test = df[df["split"] == "test"].reset_index(drop=True)
+    else:
+        df_train = df[df["split"] == "training"].reset_index(drop=True)
+        df_val = df[df["split"] == "validation"].reset_index(drop=True)
+        df_test = df[df["split"] == "testing"].reset_index(drop=True)
 
     X_train = df_train[feature_cols].values
     Y_train = df_train[target_cols].values
@@ -380,9 +397,15 @@ def run_bootstrap_check(df, feature_cols, target_cols, output_dir):
 
 def run_model_ci_summary(df, feature_cols, target_cols, model_dir, output_dir):
     """Export bootstrap CCC intervals and paired model deltas for thesis reporting."""
-    df_train = df[df["split"] == "training"].reset_index(drop=True)
-    df_val = df[df["split"] == "validation"].reset_index(drop=True)
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df["split"] == "train"].reset_index(drop=True)
+        df_val = df[df["split"] == "validation"].reset_index(drop=True)
+        df_test = df[df["split"] == "test"].reset_index(drop=True)
+    else:
+        df_train = df[df["split"] == "training"].reset_index(drop=True)
+        df_val = df[df["split"] == "validation"].reset_index(drop=True)
+        df_test = df[df["split"] == "testing"].reset_index(drop=True)
 
     X_train = df_train[feature_cols].values
     Y_train = df_train[target_cols].values
@@ -461,7 +484,9 @@ def run_model_ci_summary(df, feature_cols, target_cols, model_dir, output_dir):
 
 def run_error_by_label_band(df, feature_cols, target_cols, model_dir, output_dir):
     """Summarise where the saved CatBoost models fail across label ranges."""
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    test_split_name = 'test' if has_new_splits else 'testing'
+    df_test = df[df["split"] == test_split_name].reset_index(drop=True)
     X_test = df_test[feature_cols].values
     preds = load_saved_catboost_predictions(feature_cols, X_test, model_dir)
 

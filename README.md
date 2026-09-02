@@ -17,15 +17,14 @@ uncertainty, and failure modes from short speech clips.
 
 ## Main findings
 
-- Audio-only CatBoost reaches trait-wise test CCC values of `0.328-0.501`, with
-  macro CCC `0.448`.
-- The model is strongest on moderate labels and degrades at rare low/high
-  extremes.
-- Under the stricter disjoint calibration protocol, constant conformal achieves
-  average coverage `0.889` at mean width `0.398`, while the adaptive
-  virtual-ensemble baseline reaches `0.905` only by widening to `0.547`.
-- Strong target correlation does not make the tested multitask baselines beat
-  the single-task CatBoost reference.
+This repository implements two explicit result tracks to identify and control for same-video data leakage:
+1. **Official Split (clip-level):** Audio-only CatBoost reaches trait-wise test CCC values of `0.328-0.501`, with a macro CCC of `0.448`.
+2. **Video-Disjoint Split (leakage-controlled):** Re-partitioning the dataset to prevent clips from the same YouTube video from crossing splits lowers performance to a macro validation CCC of `0.360` (test CCC `0.366`). This drop confirms official-split optimism due to same-video context leakage, while demonstrating that a meaningful speech-only signal survives.
+
+Other key findings under the video-disjoint split:
+- **Uncertainty Quantification:** Constant-width split conformal prediction achieves an average coverage of `0.901` at a mean width of `0.422` on the dedicated `cp-calibration` split, while the adaptive virtual-ensemble variant achieves `0.895` coverage but pays a large width penalty (`0.571` average width).
+- **Multitask Prediction:** Unlike the official split, simple joint multitask CatBoost yields a small macro CCC gain (`0.378` vs. `0.366` single-task) by leveraging the correlated label structure, while the multitask MLP remains weak (`0.140` macro CCC).
+- **Failure Modes:** The model remains strongest on moderate labels and degrades at rare low/high extremes.
 
 ## Repository map
 

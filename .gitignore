@@ -1,8 +1,12 @@
-# Data splits and caches
+# Data splits and audio caches
 data/cache/
-data/splits/training/
-data/splits/validation/
-data/splits/testing/
+data/splits/
+data/splits_loudnorm/
+data/splits.zip
+data_new/
+data_new_loudnorm/
+figures.zip
+figures_updated.zip
 
 # Python environments
 venv/
@@ -28,6 +32,8 @@ results/_debug/
 
 # Editor / local agent settings
 .claude/settings.local.json
+.claude/skills/
+.github/skills/
 
 # OS artifacts
 .DS_Store

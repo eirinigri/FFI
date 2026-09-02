@@ -12,6 +12,9 @@ import numpy as np
 from catboost import CatBoostRegressor, Pool
 from sklearn.model_selection import KFold
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
 import joblib
@@ -248,13 +251,32 @@ def train_catboost_model(X_train, y_train, X_val, y_val, trait_name, model_dir):
     model.save_model(model_path)
     print(f"  Saved model to {model_path}")
     
+    # Collect learning history
+    evals = model.get_evals_result()
+    train_rmse = evals['learn']['RMSE']
+    val_rmse = evals['validation']['RMSE']
+    best_iteration = model.get_best_iteration()
+    best_val_rmse = val_rmse[best_iteration]
+    
+    history_records = []
+    for iteration in range(len(train_rmse)):
+        history_records.append({
+            'trait': trait_name,
+            'trait_label': trait_name.capitalize(),
+            'iteration': iteration + 1,
+            'train_rmse': train_rmse[iteration],
+            'validation_rmse': val_rmse[iteration],
+            'best_iteration': best_iteration + 1,
+            'best_validation_rmse': best_val_rmse
+        })
+        
     return {
         'trait': trait_name,
         'mae': mae,
         'rmse': rmse,
         'r2': r2,
         'ccc': ccc
-    }
+    }, history_records
 
 
 def main():
@@ -290,12 +312,21 @@ def main():
         return
     
     # Split into train/val/test
-    df_train = df[df['split'] == 'training']
-    df_val = df[df['split'] == 'validation']
-    df_test = df[df['split'] == 'testing'] if 'testing' in df['split'].values else None
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df['split'] == 'train']
+        df_val = df[df['split'] == 'validation']
+        df_test = df[df['split'] == 'test'] if 'test' in df['split'].values else None
+        df_cal = df[df['split'] == 'cp-calibration']
+    else:
+        df_train = df[df['split'] == 'training']
+        df_val = df[df['split'] == 'validation']
+        df_test = df[df['split'] == 'testing'] if 'testing' in df['split'].values else None
+        df_cal = df_val
     
     print(f"[INFO] Training samples: {len(df_train)}")
     print(f"[INFO] Validation samples: {len(df_val)}")
+    print(f"[INFO] Calibration samples: {len(df_cal)}")
     if df_test is not None:
         print(f"[INFO] Testing samples: {len(df_test)}")
     
@@ -307,6 +338,7 @@ def main():
     X_train = df_train[feature_cols].values
     X_val = df_val[feature_cols].values
     X_test = df_test[feature_cols].values if df_test is not None else None
+    X_cal = df_cal[feature_cols].values
     
     # Create directories
     os.makedirs(args.model_dir, exist_ok=True)
@@ -388,16 +420,21 @@ def main():
     print("=" * 70)
     
     results = []
+    all_history = []
     models = {}
     y_true_dict = {}
     y_pred_dict = {}
+    y_true_cal_dict = {}
+    y_pred_cal_dict = {}
     
     for trait in TRAITS:
         y_train = df_train[f'target_{trait}'].values
         y_val = df_val[f'target_{trait}'].values
+        y_cal = df_cal[f'target_{trait}'].values
         
-        result = train_catboost_model(X_train, y_train, X_val, y_val, trait, args.model_dir)
+        result, history_records = train_catboost_model(X_train, y_train, X_val, y_val, trait, args.model_dir)
         results.append(result)
+        all_history.extend(history_records)
         
         # Load model for later evaluation
         model = CatBoostRegressor()
@@ -407,6 +444,10 @@ def main():
         # Store predictions for plots
         y_true_dict[trait] = y_val
         y_pred_dict[trait] = model.predict(X_val)
+        
+        # Store predictions for conformal calibration
+        y_true_cal_dict[trait] = y_cal
+        y_pred_cal_dict[trait] = model.predict(X_cal)
     
     # Regression Summary
     print("\n" + "=" * 70)
@@ -415,13 +456,19 @@ def main():
     results_df = pd.DataFrame(results)
     print(results_df.to_string(index=False))
     print(f"\n[SUMMARY] Average CCC: {results_df['ccc'].mean():.4f}")
+    
+    # Save learning history
+    history_df = pd.DataFrame(all_history)
+    history_path = os.path.join(args.results_dir, 'catboost_learning_history.csv')
+    history_df.to_csv(history_path, index=False)
+    print(f"[OK] Learning history saved to {history_path}")
 
     # =========================================================================
     # CONFORMAL PREDICTION — PHASE 1 (constant-width intervals)
     # =========================================================================
-    # Calibrate on validation set (= calibration set for conformal prediction)
+    # Calibrate on calibration set (= cp-calibration split if present, else validation set)
     conformal_config = run_conformal_calibration(
-        y_true_dict, y_pred_dict, TRAITS,
+        y_true_cal_dict, y_pred_cal_dict, TRAITS,
         alpha=DEFAULT_ALPHA, model_dir=args.model_dir
     )
 
@@ -449,10 +496,10 @@ def main():
     # =========================================================================
     # Option A: Virtual-ensemble uncertainty (zero extra training)
     print("\n[INFO] Computing virtual-ensemble uncertainty estimates...")
-    unc_val_ve = {}
+    unc_cal_ve = {}
     unc_test_ve = {}
     for trait in TRAITS:
-        unc_val_ve[trait] = get_catboost_virtual_uncertainty(models[trait], X_val)
+        unc_cal_ve[trait] = get_catboost_virtual_uncertainty(models[trait], X_cal)
         if X_test is not None:
             unc_test_ve[trait] = get_catboost_virtual_uncertainty(
                 models[trait], X_test
@@ -461,7 +508,7 @@ def main():
     # Option B: Learned residual model uncertainty
     print("[INFO] Training residual models for learned uncertainty...")
     residual_models = {}
-    unc_val_res = {}
+    unc_cal_res = {}
     unc_test_res = {}
     for trait in TRAITS:
         y_train_trait = df_train[f'target_{trait}'].values
@@ -472,49 +519,49 @@ def main():
             trait, args.residual_dir
         )
         residual_models[trait] = res_model
-        unc_val_res[trait] = get_residual_model_uncertainty(res_model, X_val)
+        unc_cal_res[trait] = get_residual_model_uncertainty(res_model, X_cal)
         if X_test is not None:
             unc_test_res[trait] = get_residual_model_uncertainty(
                 res_model, X_test
             )
 
-    # Pick the better uncertainty source: try both, compare on validation
+    # Pick the better uncertainty source: try both, compare on validation/calibration set
     # We calibrate with both and keep the one that yields narrower intervals
     # while maintaining coverage.
     from src.uncertainty.conformal import calibrate_adaptive, predict_adaptive_interval
     from src.uncertainty.conformal import empirical_coverage, mean_interval_width
 
     print("\n[INFO] Selecting best uncertainty source per trait...")
-    best_unc_val = {}
+    best_unc_cal = {}
     best_unc_test = {}
     best_source = {}
     for trait in TRAITS:
-        y_t = np.asarray(y_true_dict[trait])
-        y_p = np.asarray(y_pred_dict[trait])
+        y_t = np.asarray(y_true_cal_dict[trait])
+        y_p = np.asarray(y_pred_cal_dict[trait])
 
         # Virtual-ensemble variant
-        cal_ve = calibrate_adaptive(y_t, y_p, unc_val_ve[trait], DEFAULT_ALPHA)
+        cal_ve = calibrate_adaptive(y_t, y_p, unc_cal_ve[trait], DEFAULT_ALPHA)
         lo_ve, hi_ve = predict_adaptive_interval(
-            y_p, cal_ve['q_hat'], unc_val_ve[trait]
+            y_p, cal_ve['q_hat'], unc_cal_ve[trait]
         )
         w_ve = mean_interval_width(lo_ve, hi_ve)
         c_ve = empirical_coverage(y_t, lo_ve, hi_ve)
 
         # Residual-model variant
-        cal_res = calibrate_adaptive(y_t, y_p, unc_val_res[trait], DEFAULT_ALPHA)
+        cal_res = calibrate_adaptive(y_t, y_p, unc_cal_res[trait], DEFAULT_ALPHA)
         lo_res, hi_res = predict_adaptive_interval(
-            y_p, cal_res['q_hat'], unc_val_res[trait]
+            y_p, cal_res['q_hat'], unc_cal_res[trait]
         )
         w_res = mean_interval_width(lo_res, hi_res)
         c_res = empirical_coverage(y_t, lo_res, hi_res)
 
         # Prefer the narrower one (both guarantee marginal coverage by design)
         if w_res <= w_ve:
-            best_unc_val[trait] = unc_val_res[trait]
+            best_unc_cal[trait] = unc_cal_res[trait]
             best_unc_test[trait] = unc_test_res.get(trait)
             best_source[trait] = 'residual'
         else:
-            best_unc_val[trait] = unc_val_ve[trait]
+            best_unc_cal[trait] = unc_cal_ve[trait]
             best_unc_test[trait] = unc_test_ve.get(trait)
             best_source[trait] = 'virtual_ensemble'
 
@@ -523,7 +570,7 @@ def main():
 
     # Run adaptive calibration with the selected uncertainty
     adaptive_config = run_adaptive_calibration(
-        y_true_dict, y_pred_dict, best_unc_val, TRAITS,
+        y_true_cal_dict, y_pred_cal_dict, best_unc_cal, TRAITS,
         alpha=DEFAULT_ALPHA, model_dir=args.model_dir
     )
 

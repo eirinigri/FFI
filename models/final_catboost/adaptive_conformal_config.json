@@ -3,44 +3,44 @@
   "method": "adaptive",
   "traits": {
     "openness": {
-      "q_hat": 3.4912920632227893,
+      "q_hat": 2.3495668359654505,
       "alpha": 0.1,
-      "n_cal": 2000,
+      "n_cal": 998,
       "method": "adaptive",
-      "mean_score": 1.7191862878723114,
-      "median_score": 1.4413260913760435
+      "mean_score": 1.1679282759196838,
+      "median_score": 0.9537897611640798
     },
     "conscientiousness": {
-      "q_hat": 3.9272449295214042,
+      "q_hat": 2.3576426608052325,
       "alpha": 0.1,
-      "n_cal": 2000,
+      "n_cal": 998,
       "method": "adaptive",
-      "mean_score": 1.9259288790413482,
-      "median_score": 1.616635009758506
+      "mean_score": 1.1398891853547688,
+      "median_score": 0.9710618877696795
     },
     "extraversion": {
-      "q_hat": 3.307426112345038,
+      "q_hat": 2.2161645709645077,
       "alpha": 0.1,
-      "n_cal": 2000,
+      "n_cal": 998,
       "method": "adaptive",
-      "mean_score": 1.5861340168369624,
-      "median_score": 1.3343082103520996
+      "mean_score": 1.099372116004485,
+      "median_score": 0.9419112132424127
     },
     "agreeableness": {
-      "q_hat": 3.0227122557786728,
+      "q_hat": 2.4923133247170557,
       "alpha": 0.1,
-      "n_cal": 2000,
+      "n_cal": 998,
       "method": "adaptive",
-      "mean_score": 1.4551940998370276,
-      "median_score": 1.1985491983269414
+      "mean_score": 1.1780494955972984,
+      "median_score": 0.9675769644935733
     },
     "neuroticism": {
-      "q_hat": 3.929449708160953,
+      "q_hat": 2.655933028679611,
       "alpha": 0.1,
-      "n_cal": 2000,
+      "n_cal": 998,
       "method": "adaptive",
-      "mean_score": 1.8657390663753295,
-      "median_score": 1.5394772036986142
+      "mean_score": 1.2964027372644584,
+      "median_score": 1.1121588021433835
     }
   }
 }

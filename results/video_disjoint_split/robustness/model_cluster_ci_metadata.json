@@ -1,0 +1,12 @@
+{
+  "bootstrap_method": "percentile cluster bootstrap",
+  "bootstrap_unit": "video_id",
+  "n_bootstrap": 5000,
+  "seed": 42,
+  "n_test_clips": 2000,
+  "n_test_clusters": 590,
+  "cluster_size_min": 1,
+  "cluster_size_median": 3.0,
+  "cluster_size_max": 6,
+  "sampling_description": "Sample source video IDs with replacement and include every test clip belonging to each sampled video."
+}

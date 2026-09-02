@@ -13,7 +13,11 @@ same trait-wise metrics used throughout the project.
 import argparse
 import json
 import os
+import sys
 import time
+from pathlib import Path
+
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
 
 import matplotlib
 matplotlib.use("Agg")
@@ -24,6 +28,13 @@ from catboost import CatBoostRegressor, Pool
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from xgboost import XGBRegressor
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.plotting.paper import save_figure, setup_paper_style
+
+setup_paper_style()
 
 TRAITS = [
     "openness",
@@ -38,7 +49,7 @@ TRAIT_LABELS = {
     "conscientiousness": "Conscientiousness",
     "extraversion": "Extraversion",
     "agreeableness": "Agreeableness",
-    "neuroticism": "Non-Neuroticism",
+    "neuroticism": "Neuroticism",
 }
 
 
@@ -252,7 +263,7 @@ def plot_metric_comparison(comparison_df, metric, output_path):
     ax.grid(True, axis="y", alpha=0.3)
     ax.legend()
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
@@ -287,7 +298,7 @@ def plot_macro_summary(comparison_df, output_path):
 
     fig.suptitle("Macro-Level Comparison of Tabular Regressors", fontsize=13)
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
@@ -341,7 +352,7 @@ def plot_delta_vs_catboost(comparison_df, metric, output_path):
     ax.grid(True, axis="y", alpha=0.3)
     ax.legend()
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
@@ -402,9 +413,15 @@ def main():
     plots_dir = args.plots_dir
     os.makedirs(plots_dir, exist_ok=True)
 
-    df_train = df[df["split"] == "training"].reset_index(drop=True)
-    df_val = df[df["split"] == "validation"].reset_index(drop=True)
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df['split'] == 'train'].reset_index(drop=True)
+        df_val = df[df['split'] == 'validation'].reset_index(drop=True)
+        df_test = df[df['split'] == 'test'].reset_index(drop=True)
+    else:
+        df_train = df[df['split'] == "training"].reset_index(drop=True)
+        df_val = df[df['split'] == "validation"].reset_index(drop=True)
+        df_test = df[df['split'] == "testing"].reset_index(drop=True)
 
     X_train = df_train[feature_cols].values
     X_val = df_val[feature_cols].values

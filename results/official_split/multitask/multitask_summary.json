@@ -1,0 +1,41 @@
+{
+  "features_path": "data/processed/features_official.csv",
+  "output_dir": "results/official_split/multitask",
+  "n_features": 88,
+  "split_sizes": {
+    "training": 6000,
+    "validation": 2000,
+    "testing": 2000
+  },
+  "trait_labels": {
+    "openness": "Openness",
+    "conscientiousness": "Conscientiousness",
+    "extraversion": "Extraversion",
+    "agreeableness": "Agreeableness",
+    "neuroticism": "Neuroticism"
+  },
+  "single_task_macro_ccc": 0.4480624657458566,
+  "joint_catboost_macro_ccc": 0.4430441401231235,
+  "multitask_mlp_macro_ccc": 0.24662117652455517,
+  "joint_catboost_outcome": "mixed",
+  "acceptance_rule": {
+    "primary": "higher macro-average CCC than single-task CatBoost",
+    "secondary": "no per-trait CCC drop worse than -0.02 unless offset by clear gains elsewhere"
+  },
+  "trait_structure": {
+    "explained_variance_ratio": [
+      0.7548384990479068,
+      0.09964122174920956,
+      0.06668653948793808,
+      0.044206280058214135,
+      0.03462745965673143
+    ],
+    "pc1_loadings": {
+      "openness": -0.4458493829012918,
+      "conscientiousness": -0.4127212415052091,
+      "extraversion": -0.45775344285138214,
+      "agreeableness": -0.44078909151087603,
+      "neuroticism": -0.4764937218260687
+    }
+  }
+}

@@ -14,8 +14,13 @@ Usage:
 
 import os
 import argparse
+import sys
+from pathlib import Path
 import numpy as np
 import pandas as pd
+
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
+
 import matplotlib
 matplotlib.use('Agg')  # non-interactive backend
 import matplotlib.pyplot as plt
@@ -23,6 +28,12 @@ import matplotlib.gridspec as gridspec
 from matplotlib.ticker import PercentFormatter
 import seaborn as sns
 from scipy import stats
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.plotting.paper import save_figure, setup_paper_style
 
 # ─── Configuration ──────────────────────────────────────────────────────
 TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism']
@@ -43,16 +54,33 @@ TRAIT_COLORS = {
 OUTPUT_DIR = 'figures/dataset_challenges'
 
 
+def use_neuroticism_scale(df):
+    """Reflect the corpus's Emotional Stability target for Neuroticism figures.
+
+    FIv2 stores its fifth label in the Emotional Stability direction.  The
+    thesis reports canonical Neuroticism, so plots with a directional meaning
+    must use N = 1 - Emotional Stability.  This is a presentation transform:
+    it does not alter any model artifact or evaluation metric.
+    """
+    df = df.copy()
+    column = 'target_neuroticism'
+    if column not in df:
+        raise KeyError(f'Missing expected target column: {column}')
+    df[column] = 1.0 - df[column]
+    return df
+
+
 def setup_style():
     """Set publication-quality matplotlib style."""
+    setup_paper_style()
     plt.rcParams.update({
         'font.family': 'serif',
-        'font.size': 11,
-        'axes.titlesize': 13,
-        'axes.labelsize': 12,
-        'xtick.labelsize': 10,
-        'ytick.labelsize': 10,
-        'legend.fontsize': 10,
+        'font.size': 8.5,
+        'axes.titlesize': 9.5,
+        'axes.labelsize': 8.5,
+        'xtick.labelsize': 8,
+        'ytick.labelsize': 8,
+        'legend.fontsize': 7.5,
         'figure.dpi': 150,
         'savefig.dpi': 300,
         'savefig.bbox': 'tight',
@@ -69,8 +97,10 @@ def plot_label_distributions(df):
     Show that all five trait scores cluster around 0.5 with thin tails.
     Uses KDE + histogram + rug plot to make the concentration obvious.
     """
-    fig, axes = plt.subplots(2, 3, figsize=(14, 8))
+    fig, axes = plt.subplots(2, 3, figsize=(6.9, 4.6), sharex=True)
     axes = axes.flatten()
+    legend_handles = None
+    legend_labels = None
 
     for i, trait in enumerate(TRAITS):
         ax = axes[i]
@@ -78,7 +108,7 @@ def plot_label_distributions(df):
         data = df[col].dropna()
 
         # Histogram + KDE
-        ax.hist(data, bins=50, density=True, alpha=0.45,
+        ax.hist(data, bins=36, density=True, alpha=0.45,
                 color=TRAIT_COLORS[trait], edgecolor='white', linewidth=0.5,
                 label='Histogram')
         kde_x = np.linspace(0, 1, 500)
@@ -89,29 +119,33 @@ def plot_label_distributions(df):
         # Mark mean ± 1 std
         mu, sigma = data.mean(), data.std()
         ax.axvline(mu, color='black', linestyle='--', linewidth=1.2,
-                   label=f'μ = {mu:.3f}')
+                   label='Mean')
         ax.axvspan(mu - sigma, mu + sigma, alpha=0.10, color='grey',
-                   label=f'μ ± σ ({sigma:.3f})')
+                   label='Mean ± 1 SD')
 
         # Percentage of samples within ±1σ
         pct_within = ((data >= mu - sigma) & (data <= mu + sigma)).mean() * 100
-        ax.text(0.97, 0.95, f'{pct_within:.1f}% within μ±σ',
+        ax.text(0.97, 0.94, f'{pct_within:.1f}%\nwithin 1 SD',
                 transform=ax.transAxes, ha='right', va='top',
-                fontsize=9, bbox=dict(boxstyle='round,pad=0.3',
+                fontsize=7.5, bbox=dict(boxstyle='round,pad=0.2',
                                       facecolor='white', alpha=0.8))
 
-        ax.set_title(TRAIT_LABELS[trait], fontweight='bold')
-        ax.set_xlabel('Trait Score')
-        ax.set_ylabel('Density')
+        ax.set_title(f"({chr(97 + i)}) {TRAIT_LABELS[trait]}")
         ax.set_xlim(0, 1)
-        ax.legend(fontsize=8, loc='upper left')
+        if legend_handles is None:
+            legend_handles, legend_labels = ax.get_legend_handles_labels()
 
-    # Remove unused 6th subplot
+    axes[0].set_ylabel('Density')
+    axes[3].set_ylabel('Density')
+    axes[3].set_xlabel('Trait score')
+    axes[4].set_xlabel('Trait score')
     axes[5].axis('off')
+    if legend_handles is not None:
+        axes[5].legend(legend_handles, legend_labels, loc='center', frameon=False)
 
-    plt.tight_layout()
+    fig.tight_layout(w_pad=0.6, h_pad=0.7)
     path = os.path.join(OUTPUT_DIR, 'challenge1_label_distributions.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -156,7 +190,7 @@ def plot_label_boxplots(df):
 
     plt.tight_layout()
     path = os.path.join(OUTPUT_DIR, 'challenge1b_boxplots.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -220,7 +254,7 @@ def plot_extremes_scarcity(df):
 
     plt.tight_layout()
     path = os.path.join(OUTPUT_DIR, 'challenge1c_extreme_scarcity.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -233,7 +267,7 @@ def plot_trait_correlations(df):
     Show that some traits are highly correlated, meaning annotations
     carry redundant signal and distinguishing traits is difficult.
     """
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    fig, axes = plt.subplots(1, 2, figsize=(6.9, 3.2))
 
     # Build trait matrix
     trait_cols = [f'target_{t}' for t in TRAITS]
@@ -247,7 +281,7 @@ def plot_trait_correlations(df):
                 vmin=-1, vmax=1, square=True, linewidths=1,
                 mask=mask, ax=axes[0],
                 cbar_kws={'shrink': 0.8, 'label': 'Pearson r'})
-    axes[0].set_title('Inter-Trait Correlation Matrix', fontweight='bold')
+    axes[0].set_title('(a) Trait correlation matrix')
 
     # Right: Scatter of most-correlated pair
     # Find the most correlated pair
@@ -263,19 +297,19 @@ def plot_trait_correlations(df):
     slope, intercept, r_val, p_val, _ = stats.linregress(
         trait_df[t1_label], trait_df[t2_label])
     x_line = np.linspace(0, 1, 100)
+    p_text = 'p < 1e-300' if p_val == 0 else f'p = {p_val:.2e}'
     ax2.plot(x_line, slope * x_line + intercept, 'r-', linewidth=2,
-             label=f'r = {r_val:.3f}, p < {p_val:.2e}')
+             label=f'r = {r_val:.3f}, {p_text}')
     ax2.set_xlabel(t1_label)
     ax2.set_ylabel(t2_label)
-    ax2.set_title(f'Highest Correlation: {t1_label} vs {t2_label}',
-                  fontweight='bold')
-    ax2.legend()
+    ax2.set_title('(b) Largest-magnitude correlation pair')
+    ax2.legend(frameon=False)
     ax2.set_xlim(0, 1)
     ax2.set_ylim(0, 1)
 
     plt.tight_layout()
     path = os.path.join(OUTPUT_DIR, 'challenge2_trait_correlations.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -292,25 +326,38 @@ def plot_annotation_noise(df):
     Since we do not have raw individual-rater annotations, these are
     heuristic diagnostics rather than direct measurements of disagreement.
     """
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    fig = plt.figure(figsize=(6.9, 4.45))
+    gs = gridspec.GridSpec(
+        2, 2, figure=fig, height_ratios=[1.0, 1.05], hspace=0.55, wspace=0.32
+    )
+    axes = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])]
 
     trait_cols = [f'target_{t}' for t in TRAITS]
+    trait_abbr = {
+        'openness': 'O',
+        'conscientiousness': 'C',
+        'extraversion': 'E',
+        'agreeableness': 'A',
+        'neuroticism': 'N',
+    }
 
     # (a) Per-sample trait-score spread (std across the 5 traits)
     sample_stds = df[trait_cols].std(axis=1)
     ax = axes[0]
-    ax.hist(sample_stds, bins=50, color='#8172B3', alpha=0.7,
+    ax.hist(sample_stds, bins=42, color='#8172B3', alpha=0.72,
             edgecolor='white', linewidth=0.5)
     ax.axvline(sample_stds.mean(), color='black', linestyle='--',
-               linewidth=1.5, label=f'Mean σ = {sample_stds.mean():.3f}')
-    ax.set_xlabel('Per-Sample Std Dev (across 5 traits)')
-    ax.set_ylabel('Count')
-    ax.set_title('(a) Cross-Trait Variability per Sample', fontweight='bold')
-    ax.legend()
+               linewidth=1.4, label=f'Mean = {sample_stds.mean():.3f}')
+    ax.set_xlabel('Across-trait SD per sample')
+    ax.set_ylabel('Videos')
+    ax.set_title('(a) Cross-trait spread')
+    ax.legend(frameon=False, loc='upper right')
 
-    # (b) Annotation "noise floor" via local smoothness violation
-    # Sort by one trait and compute local residuals
+    # (b) Annotation "noise floor" via local smoothness violation.
+    # The absolute residual view avoids an unreadable density spike at zero.
     ax2 = axes[1]
+    residual_data = []
+    residual_labels = []
     for trait in TRAITS:
         col = f'target_{trait}'
         sorted_vals = np.sort(df[col].dropna().values)
@@ -318,15 +365,44 @@ def plot_annotation_noise(df):
         window = 101
         smoothed = pd.Series(sorted_vals).rolling(window, center=True).mean().dropna().values
         raw_subset = sorted_vals[window//2 : -(window//2)]
-        residuals = raw_subset - smoothed
-        ax2.hist(residuals, bins=80, alpha=0.5, density=True,
-                 label=TRAIT_LABELS[trait], color=TRAIT_COLORS[trait])
+        residual_data.append(np.abs(raw_subset - smoothed))
+        residual_labels.append(trait_abbr[trait])
 
-    ax2.set_xlabel('Residual (raw − smoothed)')
-    ax2.set_ylabel('Density')
-    ax2.set_title('(b) Label Noise Distribution\n(residuals from local smoothing)',
-                  fontweight='bold')
-    ax2.legend(fontsize=8)
+    box = ax2.boxplot(
+        residual_data,
+        patch_artist=True,
+        showfliers=False,
+        widths=0.6,
+        medianprops={'color': 'black', 'linewidth': 1.1},
+        whiskerprops={'linewidth': 0.8},
+        capprops={'linewidth': 0.8},
+    )
+    for patch, trait in zip(box['boxes'], TRAITS):
+        patch.set_facecolor(TRAIT_COLORS[trait])
+        patch.set_alpha(0.65)
+        patch.set_edgecolor('#333333')
+        patch.set_linewidth(0.8)
+
+    means = [float(np.mean(vals)) for vals in residual_data]
+    ax2.scatter(
+        np.arange(1, len(TRAITS) + 1),
+        means,
+        marker='D',
+        s=14,
+        color='white',
+        edgecolor='black',
+        linewidth=0.6,
+        zorder=3,
+        label='Mean',
+    )
+    y_limit = np.percentile(np.concatenate(residual_data), 99.5) * 1.12
+    ax2.set_ylim(0, max(y_limit, 0.006))
+    ax2.set_xticks(np.arange(1, len(TRAITS) + 1))
+    ax2.set_xticklabels(residual_labels)
+    ax2.set_xlabel('Trait')
+    ax2.set_ylabel('|raw - local mean|')
+    ax2.set_title('(b) Local residual magnitude')
+    ax2.legend(frameon=False, loc='upper right')
 
     # (c) Same-video-prefix analysis: clips from same video should be similar
     # Extract video ID (everything before the last dot-separated number)
@@ -349,24 +425,41 @@ def plot_annotation_noise(df):
         bars2 = ax3.bar(x + width/2, between_stds.values, width,
                         label='Between-video σ', color='#4C72B0', alpha=0.7)
         ax3.set_xticks(x)
-        ax3.set_xticklabels([TRAIT_LABELS[t] for t in TRAITS], rotation=15)
-        ax3.set_ylabel('Standard Deviation')
-        ax3.set_title('(c) Within vs Between Video Variance',
-                      fontweight='bold')
-        ax3.legend()
+        ax3.set_xticklabels([trait_abbr[t] for t in TRAITS])
+        ax3.set_xlabel('Trait')
+        ax3.set_ylabel('Label standard deviation')
+        ax3.set_title('(c) Within-video vs corpus-wide SD')
+        ax3.legend(
+            frameon=True,
+            facecolor='white',
+            edgecolor='none',
+            framealpha=0.9,
+            ncol=2,
+            loc='upper left',
+            handlelength=1.5,
+            columnspacing=1.8,
+        )
+        ax3.set_ylim(0, max(between_stds.max(), within_stds.max()) * 1.28)
 
         # Annotate ratio
         for i in range(len(TRAITS)):
             ratio = within_stds.values[i] / between_stds.values[i]
-            ax3.text(x[i], max(within_stds.values[i], between_stds.values[i]) + 0.005,
-                     f'{ratio:.2f}×', ha='center', fontsize=9, color='grey')
+            ax3.text(
+                x[i] + width / 2,
+                between_stds.values[i] * 0.78,
+                f'{ratio:.2f}x',
+                ha='center',
+                va='center',
+                fontsize=7.0,
+                color='white',
+                fontweight='bold',
+            )
     else:
         axes[2].text(0.5, 0.5, 'No multi-clip videos found',
                      ha='center', va='center', transform=axes[2].transAxes)
 
-    plt.tight_layout()
     path = os.path.join(OUTPUT_DIR, 'challenge3_annotation_noise.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -380,7 +473,7 @@ def plot_discretization_imbalance(df):
     (which is common for classification-based approaches), the resulting
     classes are massively imbalanced.
     """
-    fig, axes = plt.subplots(2, 3, figsize=(14, 8))
+    fig, axes = plt.subplots(2, 3, figsize=(6.9, 4.6), sharey=True)
     axes = axes.flatten()
 
     thresholds = [(0.33, 0.67), (0.25, 0.75), (0.20, 0.80)]
@@ -410,28 +503,26 @@ def plot_discretization_imbalance(df):
                     ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5,
                             f'{pct:.1f}%', ha='center', fontsize=9, fontweight='bold')
 
-        ax.set_ylabel('Percentage of Samples')
-        ax.set_title(TRAIT_LABELS[trait], fontweight='bold')
+        if i in (0, 3):
+            ax.set_ylabel('Samples (%)')
+        ax.set_title(f"({chr(97 + i)}) {TRAIT_LABELS[trait]}")
         ax.set_ylim(0, 105)
 
     axes[5].axis('off')
     # Add explanation text
     axes[5].text(0.5, 0.5,
-                 'Discretizing continuous trait scores\n'
-                 'into Low/Mid/High categories\n'
-                 'reveals severe class imbalance.\n\n'
-                 'The "Mid" class dominates with\n'
-                 'about 70-74% of all samples,\n'
-                 'making classification approaches\n'
-                 'problematic without resampling.',
-                 ha='center', va='center', fontsize=11,
+                 'The Mid bin dominates\n'
+                 'every trait, so accuracy\n'
+                 'would be misleading for\n'
+                 'Low/Mid/High classification.',
+                 ha='center', va='center', fontsize=8,
                  transform=axes[5].transAxes,
                  bbox=dict(boxstyle='round,pad=0.5',
-                           facecolor='lightyellow', alpha=0.8))
+                           facecolor='white', alpha=0.9))
 
-    plt.tight_layout()
+    fig.tight_layout(w_pad=0.6, h_pad=0.7)
     path = os.path.join(OUTPUT_DIR, 'challenge4_discretization_imbalance.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -445,27 +536,34 @@ def plot_split_consistency(df):
     splits (KS test) — this validates the dataset but also means
     the challenges apply uniformly.
     """
-    splits = df['split'].unique()
-    fig, axes = plt.subplots(2, 3, figsize=(14, 8))
+    has_video_disjoint_splits = 'train' in df['split'].values
+    split_names = (
+        [('train', 'Train'), ('validation', 'Validation'), ('test', 'Test')]
+        if has_video_disjoint_splits
+        else [('training', 'Training'), ('validation', 'Validation'), ('testing', 'Testing')]
+    )
+    fig, axes = plt.subplots(2, 3, figsize=(6.9, 4.6), sharex=True)
     axes = axes.flatten()
 
     for i, trait in enumerate(TRAITS):
         ax = axes[i]
         col = f'target_{trait}'
 
-        for split in ['training', 'validation', 'testing']:
+        for split, display_name in split_names:
             data = df[df['split'] == split][col].dropna()
             kde_x = np.linspace(0, 1, 300)
             kde = stats.gaussian_kde(data)
-            ls = '-' if split == 'training' else ('--' if split == 'validation' else ':')
+            ls = '-' if split_names.index((split, display_name)) == 0 else (
+                '--' if split_names.index((split, display_name)) == 1 else ':'
+            )
             ax.plot(kde_x, kde(kde_x), linewidth=2, linestyle=ls,
-                    label=f'{split.capitalize()} (n={len(data)})')
+                    label=f'{display_name} (n={len(data)})')
 
-        ax.set_title(TRAIT_LABELS[trait], fontweight='bold')
-        ax.set_xlabel('Trait Score')
-        ax.set_ylabel('Density')
+        ax.set_title(f"({chr(97 + i)}) {TRAIT_LABELS[trait]}")
+        if i in (0, 3):
+            ax.set_ylabel('Density')
         ax.set_xlim(0, 1)
-        ax.legend(fontsize=8)
+        ax.legend(fontsize=6.5, frameon=False)
 
     # Add KS test stats in the 6th panel
     ax6 = axes[5]
@@ -473,20 +571,22 @@ def plot_split_consistency(df):
     ks_text = "Kolmogorov-Smirnov Tests\n(Train vs Test):\n\n"
     for trait in TRAITS:
         col = f'target_{trait}'
-        train_data = df[df['split'] == 'training'][col].dropna()
-        test_data = df[df['split'] == 'testing'][col].dropna()
+        train_data = df[df['split'] == split_names[0][0]][col].dropna()
+        test_data = df[df['split'] == split_names[2][0]][col].dropna()
         ks_stat, ks_pval = stats.ks_2samp(train_data, test_data)
         sig = "n.s." if ks_pval > 0.05 else f"p={ks_pval:.4f}"
         ks_text += f"{TRAIT_LABELS[trait]}:\n  D={ks_stat:.4f}, {sig}\n"
 
-    ax6.text(0.5, 0.5, ks_text, ha='center', va='center', fontsize=10,
+    ax6.text(0.5, 0.5, ks_text, ha='center', va='center', fontsize=7.2,
              transform=ax6.transAxes, family='monospace',
              bbox=dict(boxstyle='round,pad=0.5',
-                       facecolor='lightyellow', alpha=0.8))
+                       facecolor='white', alpha=0.9))
 
-    plt.tight_layout()
+    axes[3].set_xlabel('Trait score')
+    axes[4].set_xlabel('Trait score')
+    fig.tight_layout(w_pad=0.6, h_pad=0.7)
     path = os.path.join(OUTPUT_DIR, 'challenge5_split_consistency.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -545,7 +645,7 @@ def plot_summary_stats(df):
                  fontweight='bold', fontsize=13, pad=20)
 
     path = os.path.join(OUTPUT_DIR, 'summary_statistics_table.png')
-    fig.savefig(path)
+    save_figure(fig, path)
     plt.close(fig)
     print(f'  ✓ {path}')
 
@@ -575,6 +675,7 @@ def main():
     # Load data
     print(f"\n[INFO] Loading data from {args.input}...")
     df = pd.read_csv(args.input)
+    df = use_neuroticism_scale(df)
     print(f"[OK] Loaded {len(df):,} samples with {len(df.columns)} columns")
     print(f"[INFO] Splits: {df['split'].value_counts().to_dict()}")
     print(f"\n[INFO] Generating plots to {args.output_dir}/...\n")

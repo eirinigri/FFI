@@ -1,28 +1,28 @@
 {
-  "features_path": "features.csv",
-  "output_dir": "models/tabular_model_baselines",
+  "features_path": "data/processed/features.csv",
+  "output_dir": "results/tabular_baselines",
   "n_features": 88,
   "split_sizes": {
-    "training": 6000,
-    "validation": 2000,
+    "training": 6002,
+    "validation": 1000,
     "testing": 2000
   },
   "macro_ccc_ranking": [
     {
-      "model": "SingleTaskCatBoost",
-      "ccc": 0.4480624657458566,
-      "rmse": 0.12403424654322714,
-      "mae": 0.09903608108364055,
-      "r2": 0.28289822551730126,
-      "fit_seconds": 55.515815019607544
+      "model": "SingleTaskXGBoost",
+      "ccc": 0.3690382541216565,
+      "rmse": 0.12886608535428062,
+      "mae": 0.10285122208309419,
+      "r2": 0.21761108219409558,
+      "fit_seconds": 11.669721841812134
     },
     {
-      "model": "SingleTaskXGBoost",
-      "ccc": 0.44161718921944465,
-      "rmse": 0.12478803640472429,
-      "mae": 0.09954945443868458,
-      "r2": 0.27406128181365463,
-      "fit_seconds": 41.29893088340759
+      "model": "SingleTaskCatBoost",
+      "ccc": 0.3658623563874025,
+      "rmse": 0.12794575538388325,
+      "mae": 0.10214737961897205,
+      "r2": 0.22875809082538545,
+      "fit_seconds": 4.7606611251831055
     }
   ],
   "skipped_models": {
@@ -33,6 +33,6 @@
     "conscientiousness": "Conscientiousness",
     "extraversion": "Extraversion",
     "agreeableness": "Agreeableness",
-    "neuroticism": "Non-Neuroticism"
+    "neuroticism": "Neuroticism"
   }
 }

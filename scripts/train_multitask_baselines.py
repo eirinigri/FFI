@@ -13,6 +13,10 @@ multitask learning is theoretically plausible on the First Impressions labels.
 import argparse
 import json
 import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
 
 import matplotlib
 matplotlib.use("Agg")
@@ -25,6 +29,13 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.plotting.paper import save_figure, setup_paper_style
+
+setup_paper_style()
 
 TRAITS = [
     "openness",
@@ -39,7 +50,7 @@ TRAIT_LABELS = {
     "conscientiousness": "Conscientiousness",
     "extraversion": "Extraversion",
     "agreeableness": "Agreeableness",
-    "neuroticism": "Non-Neuroticism",
+    "neuroticism": "Neuroticism",
 }
 
 
@@ -233,7 +244,7 @@ def plot_split_heatmaps(corr_mats, title, output_path):
         ax.set_title(split.capitalize())
     fig.suptitle(title, fontsize=14)
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
@@ -243,7 +254,9 @@ def run_trait_structure_analysis(df, target_cols, data_dir, plots_dir):
     spearman_frames = []
     pearson_mats = {}
     spearman_mats = {}
-    for split in ["training", "validation", "testing"]:
+    has_new_splits = 'train' in df['split'].values
+    splits_to_analyze = ["train", "validation", "test"] if has_new_splits else ["training", "validation", "testing"]
+    for split in splits_to_analyze:
         long_pearson, pearson = correlation_frames(df, target_cols, "pearson", split)
         long_spearman, spearman = correlation_frames(df, target_cols, "spearman", split)
         pearson_frames.append(long_pearson)
@@ -298,7 +311,7 @@ def run_trait_structure_analysis(df, target_cols, data_dir, plots_dir):
     plt.title("Trait PCA Scree Plot")
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
-    plt.savefig(os.path.join(plots_dir, "trait_pca_scree.png"), dpi=150, bbox_inches="tight")
+    save_figure(plt.gcf(), os.path.join(plots_dir, "trait_pca_scree.png"))
     plt.close()
 
     pc1_loadings = pd.Series(loadings[:, 0], index=[TRAIT_LABELS[trait] for trait in TRAITS]).sort_values()
@@ -307,9 +320,7 @@ def run_trait_structure_analysis(df, target_cols, data_dir, plots_dir):
     plt.xlabel("Loading on PC1")
     plt.title("Trait PCA First-Component Loadings")
     plt.tight_layout()
-    plt.savefig(
-        os.path.join(plots_dir, "trait_pca_loadings.png"), dpi=150, bbox_inches="tight"
-    )
+    save_figure(plt.gcf(), os.path.join(plots_dir, "trait_pca_loadings.png"))
     plt.close()
 
     pc1_scores = Y_std @ vt[0]
@@ -331,11 +342,7 @@ def run_trait_structure_analysis(df, target_cols, data_dir, plots_dir):
     )
     plt.title("Residual Trait Correlation After Removing PC1")
     plt.tight_layout()
-    plt.savefig(
-        os.path.join(plots_dir, "residual_trait_correlation.png"),
-        dpi=150,
-        bbox_inches="tight",
-    )
+    save_figure(plt.gcf(), os.path.join(plots_dir, "residual_trait_correlation.png"))
     plt.close()
 
     return {
@@ -382,7 +389,7 @@ def plot_metric_comparison(comparison_df, metric, output_path):
     ax.grid(True, axis="y", alpha=0.3)
     ax.legend()
     fig.tight_layout()
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(fig, output_path)
     plt.close(fig)
 
 
@@ -405,7 +412,7 @@ def plot_prediction_error_correlation(residual_matrix, output_path):
     )
     plt.title("Prediction Error Correlation (Single-task CatBoost, Test Set)")
     plt.tight_layout()
-    plt.savefig(output_path, dpi=150, bbox_inches="tight")
+    save_figure(plt.gcf(), output_path)
     plt.close()
 
 
@@ -475,9 +482,15 @@ def main():
     plots_dir = args.plots_dir
     os.makedirs(plots_dir, exist_ok=True)
 
-    df_train = df[df["split"] == "training"].reset_index(drop=True)
-    df_val = df[df["split"] == "validation"].reset_index(drop=True)
-    df_test = df[df["split"] == "testing"].reset_index(drop=True)
+    has_new_splits = 'train' in df['split'].values
+    if has_new_splits:
+        df_train = df[df['split'] == 'train'].reset_index(drop=True)
+        df_val = df[df['split'] == 'validation'].reset_index(drop=True)
+        df_test = df[df['split'] == 'test'].reset_index(drop=True)
+    else:
+        df_train = df[df['split'] == "training"].reset_index(drop=True)
+        df_val = df[df['split'] == "validation"].reset_index(drop=True)
+        df_test = df[df['split'] == "testing"].reset_index(drop=True)
 
     X_train = df_train[feature_cols].values
     X_val = df_val[feature_cols].values

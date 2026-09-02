@@ -1,0 +1,7 @@
+trait,trait_label,model,split,mae,rmse,r2,ccc,notes
+openness,Openness,CatBoost,test,0.1025972431630632,0.12811627573525408,0.2692908929186215,0.404911959574277,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.
+conscientiousness,Conscientiousness,CatBoost,test,0.11838001368786456,0.1475835099416564,0.21216740093008124,0.32373189993941337,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.
+extraversion,Extraversion,CatBoost,test,0.10573080323564617,0.13218748433794617,0.278423609476825,0.3897358441534315,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.
+agreeableness,Agreeableness,CatBoost,test,0.09898776355546508,0.12594158921554904,0.16605213826762477,0.2610879513633631,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.
+neuroticism,Neuroticism,CatBoost,test,0.10676232472279103,0.13385266585264485,0.2844183831968081,0.418698529355287,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.
+macro_average,Macro Average,CatBoost,test,0.10649162967296597,0.1335363033575232,0.24207048495799208,0.35963323687715437,Video-disjoint split; validation used for early stopping and cp-calibration reserved for conformal calibration.

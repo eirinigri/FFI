@@ -11,10 +11,16 @@ Phase 2: Adaptive-width conformal intervals (Section 2.3 of the paper).
 
 import os
 import json
+
+os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/kaf10-matplotlib")
+
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import beta as beta_dist
 
+from src.plotting.paper import save_figure, setup_paper_style
+
+setup_paper_style()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Constants
@@ -119,7 +125,7 @@ def get_catboost_virtual_uncertainty(model, X):
         )
         # ve_preds shape: (n_samples, virtual_ensembles_count)
         # Use standard deviation across virtual ensembles as uncertainty
-        uncertainty = np.std(ve_preds, axis=1)
+        uncertainty = np.asarray(np.std(ve_preds, axis=1)).squeeze()
         # Floor to avoid zero uncertainty
         uncertainty = np.maximum(uncertainty, 1e-6)
         return uncertainty
@@ -308,7 +314,7 @@ def plot_coverage_histogram(coverages, alpha, n_cal, output_dir):
     plt.tight_layout()
 
     plot_path = os.path.join(output_dir, 'conformal_coverage_histogram.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(plt.gcf(), plot_path)
     plt.close()
     print(f"  Saved: {plot_path}")
     return plot_path
@@ -345,7 +351,7 @@ def plot_interval_widths(width_dict, output_dir):
     plt.tight_layout()
 
     plot_path = os.path.join(output_dir, 'conformal_interval_widths.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(fig, plot_path)
     plt.close()
     print(f"  Saved: {plot_path}")
     return plot_path
@@ -391,7 +397,7 @@ def plot_intervals_example(y_true, y_pred, lower, upper, trait, output_dir,
     plt.tight_layout()
 
     plot_path = os.path.join(output_dir, f'conformal_intervals_{trait}.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(plt.gcf(), plot_path)
     plt.close()
     return plot_path
 
@@ -420,7 +426,7 @@ def plot_calibration_size_sensitivity(sensitivity_results, alpha, output_dir):
     plt.tight_layout()
 
     plot_path = os.path.join(output_dir, 'conformal_calibration_sensitivity.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(plt.gcf(), plot_path)
     plt.close()
     print(f"  Saved: {plot_path}")
     return plot_path
@@ -470,7 +476,7 @@ def plot_method_comparison(comparison_data, output_dir):
 
     plt.tight_layout()
     plot_path = os.path.join(output_dir, 'conformal_method_comparison.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(fig, plot_path)
     plt.close()
     print(f"  Saved: {plot_path}")
     return plot_path
@@ -498,7 +504,7 @@ def plot_interval_vs_residual(y_pred, lower, upper, y_true, trait, output_dir,
 
     plot_path = os.path.join(output_dir,
                              f'conformal_interval_vs_residual_{trait}.png')
-    plt.savefig(plot_path, dpi=150, bbox_inches='tight')
+    save_figure(plt.gcf(), plot_path)
     plt.close()
     return plot_path
 

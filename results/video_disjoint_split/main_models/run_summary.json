@@ -1,0 +1,34 @@
+{
+  "features_path": "data/processed/features.csv",
+  "model_dir": "models/final_catboost",
+  "cv_folds": 5,
+  "n_features": 88,
+  "split_protocol": "video_disjoint",
+  "split_manifest": "data_new/split_manifest.csv",
+  "split_sizes": {
+    "train": 6002,
+    "validation": 1000,
+    "test": 2000,
+    "cp-calibration": 998
+  },
+  "trait_labels": {
+    "openness": "Openness",
+    "conscientiousness": "Conscientiousness",
+    "extraversion": "Extraversion",
+    "agreeableness": "Agreeableness",
+    "neuroticism": "Neuroticism"
+  },
+  "best_catboost_ccc": {
+    "openness": 0.404911959574277,
+    "conscientiousness": 0.32373189993941337,
+    "extraversion": 0.3897358441534315,
+    "agreeableness": 0.2610879513633631,
+    "neuroticism": 0.418698529355287
+  },
+  "macro_ccc": 0.35963323687715437,
+  "macro_mae": 0.10649162967296597,
+  "macro_rmse": 0.1335363033575232,
+  "macro_r2": 0.24207048495799208,
+  "calibration_protocol": "Dedicated video-disjoint cp-calibration split is used for conformal calibration; validation is used for early stopping.",
+  "adaptive_uncertainty_source": "CatBoost virtual ensembles / residual uncertainty artifacts depending on the script path"
+}

@@ -25,7 +25,7 @@ The joint CatBoost model produces a mixed result rather than a clear improvement
 - `JointCatBoost` macro CCC: `0.443`
 - `MultitaskMLP` macro CCC: `0.247`
 
-Joint CatBoost slightly improves `Extraversion` and `Agreeableness`, but it underperforms the single-task reference on `Openness`, `Conscientiousness`, and `Non-Neuroticism`. That pattern suggests the shared label structure is real, but it does not automatically translate into better joint prediction with this compact acoustic representation.
+Joint CatBoost slightly improves `Extraversion` and `Agreeableness`, but it underperforms the single-task reference on `Openness`, `Conscientiousness`, and `Neuroticism`. That pattern suggests the shared label structure is real, but it does not automatically translate into better joint prediction with this compact acoustic representation.
 
 ## Interpretation Guidance
 
