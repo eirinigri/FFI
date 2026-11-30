@@ -537,7 +537,7 @@ The adaptive interval is then $\mathcal{C}^{\text{adap}}(x) =
 $\hat{q}^{\text{adap}}$ is the calibration quantile of the normalised scores.
 We obtain $u(x)$ via CatBoost's virtual ensembles: ten virtual ensemble members
 are generated from the trained model without any additional training, and $u(x)$
-is set to the standard deviation of their predictions~\cite{prokhorenkova2018catboost}.
+is set to the standard deviation of their predictions~\cite{malinin2021uncertainty}.
 
 \textbf{Coverage metrics.}  We evaluate conformal intervals using three metrics:
 \emph{empirical coverage} (fraction of test samples whose true label falls inside
@@ -716,8 +716,10 @@ performed at clip level. Since several clips can originate from the same
 YouTube video, clips from one source video may appear in more than one
 partition.
 
-The main evaluation uses a leakage-controlled video-disjoint split. All clips
-were grouped by their source YouTube video ID before partitioning, ensuring
+The main evaluation uses a leakage-controlled video-disjoint split, following
+Barchi et al., who showed that the official split gives optimistic results for
+speech-based APP and recommended splitting by video identifier~\cite{barchi2023apparent}.
+All clips were grouped by their source YouTube video ID before partitioning, ensuring
 that each video ID appears in exactly one partition. The resulting split
 contains 6\,002 training clips, 1\,000 validation clips for early stopping,
 2\,000 test clips, and 998 clips reserved only for conformal calibration.
@@ -772,9 +774,12 @@ it compresses many individual judgments into a single consensus-oriented target~
 Acoustic features are extracted using the openSMILE toolkit with the standard
 \texttt{eGeMAPSv02.conf} configuration file~\cite{eyben2010opensmile}.  For each
 audio clip, openSMILE first segments the waveform into overlapping analysis frames
-of 25~ms with a 10~ms frame shift, a common setting in speech processing that
-provides sufficient temporal resolution while maintaining quasi-stationarity of the
-signal~\cite{eyben2016gemaps}.  On each frame, the eGeMAPSv02 configuration
+with a 10~ms frame shift. In the eGeMAPSv02 configuration, F0, harmonics-to-noise
+ratio, and harmonic descriptors are computed on 60~ms frames with a Gaussian
+window, while loudness, spectral, and MFCC descriptors use 20~ms frames with a
+Hamming window; the longer window gives a more stable estimate of the fundamental
+frequency, and the shorter one preserves temporal resolution for the spectral
+envelope~\cite{eyben2010opensmile,eyben2016gemaps}.  On each frame, the eGeMAPSv02 configuration
 computes a set of low-level descriptors (LLDs), including F0, loudness, spectral
 and cepstral parameters, as well as voice-quality measures such as jitter and
 shimmer~\cite{eyben2016gemaps}.  These frame-level LLD trajectories are then
@@ -966,10 +971,12 @@ Accordingly, this thesis treats audio-only APP as a research problem, not as a
 tool for operational decision-making.  Any real-world use would require stronger
 bias analysis, subgroup fairness auditing, and explicit human
 oversight~\cite{batliner2022ethics,principi2019biases}.  We do not perform such
-an audit here because the released acoustic feature table does not expose the
-demographic metadata needed to report subgroup CCC or coverage disparities
-responsibly.  This should therefore be understood as a limitation, not as
-evidence of fairness.
+an audit here. Gender and ethnicity annotations for First Impressions exist and
+have been used for bias analysis and stratified splitting in prior
+work~\cite{escalante2022modeling,barchi2023apparent},
+but they were not merged into the acoustic feature table used in this thesis, so
+subgroup CCC and coverage disparities are not reported.  This should therefore be
+understood as a limitation, not as evidence of fairness.
 
 
 % ================================================================
@@ -1193,7 +1200,7 @@ use the normalised score
 We derive $u(x)$ from CatBoost virtual ensembles: ten virtual ensemble members
 are generated from the trained model at no extra training cost, and we use the
 standard deviation of their predictions as the uncertainty
-scalar~\cite{prokhorenkova2018catboost}.  The interval is
+scalar~\cite{malinin2021uncertainty}.  The interval is
 $[\hat{f}(x) \pm \hat{q}^{\mathrm{adap}} u(x)]$.  This is the normalised
 nonconformity scheme proposed by Papadopoulos et al., where scores are rescaled
 so that hard examples can be assigned wider predictive
@@ -1868,23 +1875,27 @@ Impressions systems that combine face, pose, and text.  Mohammadi and Vinciarell
 above-chance prediction of apparent Big Five traits from prosodic descriptors
 on the SSPNet corpus, with Extraversion and Conscientiousness among the
 strongest~\cite{mohammadi2012automatic}.  Schuller et al.\ surveyed
-speaker-trait work and noted that speech-based systems often land in the
-mid-0.3 to low-0.5 range on their more predictable traits when working with
-short clips~\cite{schuller2015survey}.  More recently, Barchi et al.\ evaluated
-speech-only models directly on the ChaLearn First Impressions V2 benchmark under
-speaker-disjoint partitioning, reporting an average $R^2$ of 0.33 using deep pretrained
-wav2vec 2.0 representations~\cite{barchi2023apparent}.  Our test-set CCC values of
-0.267--0.433 and average $R^2$ of 0.229 (and official-split context values of CCC 0.328--0.501,
-avg $R^2 = 0.283$) sit directly inside this expected band, which is consistent with the
-predictive ceiling imposed by crowdsourced pairwise judgments and unconstrained YouTube
-recording conditions~\cite{escalante2022modeling,barchi2023apparent,lukac2024speechbased}.
+speaker-trait work and the INTERSPEECH 2012 Speaker Trait Challenge, which framed
+personality as binary classification: on the challenge test set, the random-forest
+baseline reached 80.1\% unweighted average recall for Conscientiousness and 75.3\%
+for Extraversion, and Openness was the hardest trait for participants~\cite{schuller2015survey}.
+More recently, Barchi et al.\ evaluated speech-only models directly on the ChaLearn
+First Impressions V2 corpus. With a DNN on wav2vec 2.0 representations they reported
+an average $R^2$ of 0.33 on the official split and 0.28 on their own split by video
+identifier, confirming that the official split is optimistic~\cite{barchi2023apparent}.
+Our test-set CCC values of 0.267--0.433 and average $R^2$ of 0.229 (and official-split
+values of CCC 0.328--0.501, avg $R^2 = 0.283$) show that compact acoustic features
+capture part, but not all, of this signal under crowdsourced pairwise labels and
+unconstrained YouTube recording conditions~\cite{escalante2022modeling,barchi2023apparent,lukac2024speechbased}.
 
 \begin{table}[H]
 \centering
 \caption{Cross-study context for the thesis results. The studies differ in
 dataset, task formulation, and evaluation metric. Mohammadi and Vinciarelli
-report binary-classification accuracy, Schuller et al.\ provide a qualitative
-multi-corpus synthesis, Barchi et al.\ evaluate deep embeddings on speaker-disjoint FIv2 with $R^2$, and this thesis reports CCC, $R^2$, and $1-$MAE for continuous regression.
+report binary-classification accuracy, Schuller et al.\ report binary unweighted
+average recall (UA) from the INTERSPEECH 2012 challenge, Barchi et al.\ evaluate deep
+embeddings on FIv2 with $R^2$ under both the official split and a split by video
+identifier, and this thesis reports CCC, $R^2$, and $1-$MAE for continuous regression.
 The numerical values provide broad context rather than a direct performance ranking.}
 \label{tab:prior_work_context}
 \renewcommand{\arraystretch}{1.2}
@@ -1897,22 +1908,29 @@ Mohammadi \& Vinciarelli~\cite{mohammadi2012automatic}
   & Speech
   & SSPNet (640 clips)
   & Accuracy
-  & Up to $\approx$75\% binary-classification accuracy; E and C most predictable, O near chance
+  & 60--75\% binary-classification accuracy depending on the trait; E and C most predictable
   & Different corpus and binary classification; no CCC reported \\[4pt]
 
 Schuller et al.~\cite{schuller2015survey}
   & Speech
-  & Multi-corpus survey
-  & Survey
-  & Speech systems for predictable traits ``often land in the mid-0.3 to low-0.5'' range (their synthesis)
-  & Meta-analysis, not a single benchmark run \\[4pt]
+  & Speaker Personality Corpus (survey + challenge)
+  & UA (binary)
+  & Challenge test-set baseline: C 80.1\%, E 75.3\% UA; Openness hardest for participants
+  & Binary classification on a different corpus; not comparable to CCC \\[4pt]
 
 Barchi et al.~\cite{barchi2023apparent}
   & Speech
-  & FIv2 (speaker-disjoint)
+  & FIv2, official split
   & $R^2$
-  & Best model (wav2vec 2.0 + DNN): O=0.34, C=0.36, E=0.35, A=0.22, N=0.36; avg $R^2=0.33$
-  & Pretrained deep embeddings on speaker-disjoint FIv2 \\[4pt]
+  & wav2vec 2.0 + DNN: O=0.34, C=0.36, E=0.35, A=0.22, N=0.36; avg $R^2=0.33$
+  & Same-video leakage, as in our official split \\[4pt]
+
+Barchi et al.~\cite{barchi2023apparent}
+  & Speech
+  & FIv2, split by video ID
+  & $R^2$
+  & wav2vec 2.0 + DNN: O=0.29, C=0.32, E=0.31, A=0.17, N=0.32; avg $R^2=0.28$. Random forest on wav2vec 2.0 + eGeMAPS: avg $R^2=0.22$
+  & Cross-validation on 6\,668 clips without background music; folds differ from ours \\[4pt]
 
 \textbf{This thesis, official split}
   & Audio-only
@@ -1943,16 +1961,19 @@ Barchi et al.~\cite{barchi2023apparent}
 Table~\ref{tab:prior_work_context} places the thesis results within the broader
 speech-based personality literature. The most direct external comparison is provided
 by Barchi et al.~\cite{barchi2023apparent}, who evaluated speech-only models on the
-same ChaLearn First Impressions V2 corpus under a speaker-disjoint partition.
-Using a deep neural network on top of large pretrained wav2vec 2.0 representations,
-they reported an average $R^2$ of 0.33 (ranging from 0.22 for Agreeableness to 0.36
-for Conscientiousness and Neuroticism). Our compact 88-dimensional eGeMAPS + CatBoost
-pipeline reaches an average $R^2$ of 0.229 under the video-disjoint split (and 0.283
-under the official split). This confirms Barchi et al.'s findings that speech alone
-provides moderate predictive capacity for apparent personality impressions, and
-shows that an interpretable, lightweight tabular approach reproduces the general
-predictability ceiling of deep foundation models on this benchmark without requiring
-heavy representation learning.
+same ChaLearn First Impressions V2 corpus under both the official split and their own
+split by video identifier. Using a deep neural network on top of pretrained wav2vec 2.0
+representations, they reported an average $R^2$ of 0.33 on the official split and 0.28
+on the video-based split; a random forest on wav2vec 2.0 and eGeMAPS features reached
+0.28 and 0.22, respectively. Our compact 88-dimensional eGeMAPS + CatBoost pipeline
+reaches an average $R^2$ of 0.283 under the official split and 0.229 under the
+video-disjoint split. It is therefore below the wav2vec 2.0 DNN under both protocols
+and close to their random-forest result. The comparison is approximate: Barchi et al.\
+used cross-validation on the 6\,668 clips without background music, so their folds and
+test clips differ from ours. Their results and ours agree that speech alone provides
+moderate predictive capacity for apparent personality impressions and that the official
+split inflates performance; pretrained speech representations retain a clear advantage
+over compact hand-engineered features.
 
 The internal comparison between our three FIv2 partitioning protocols in Table~\ref{tab:prior_work_context}
 further highlights the impact of data leakage: macro CCC drops from 0.448 under the official
@@ -2190,10 +2211,12 @@ dense middle of the label range, but degrades sharply on the rare low and
 high extremes, systematically overpredicting low scores and underpredicting
 high scores.
 
-Compact acoustic features hold up surprisingly well.  With only 88
+Compact acoustic features hold up reasonably well.  With only 88
 utterance-level eGeMAPS functionals, the CatBoost models reach CCC values
-in the 0.267--0.433 range on our leakage-controlled video-disjoint split, 0.248--0.432 on the official test set with its source videos removed from training, and 0.328--0.501 on the leaky official split, comparable to prior work that used larger
-feature sets or stronger speech representations on related corpora.  The
+in the 0.267--0.433 range on our leakage-controlled video-disjoint split, 0.248--0.432 on the official test set with its source videos removed from training, and 0.328--0.501 on the leaky official split. Their average $R^2$ is below that of a
+wav2vec 2.0 DNN on the same corpus (0.229 versus 0.28 under video-based splits) and
+close to a random forest on wav2vec 2.0 and eGeMAPS features
+(0.22)~\cite{barchi2023apparent}, although those results use different folds.  The
 result is speech-only evidence: multimodal First Impressions systems use
 extra visual and sometimes lexical
 information~\cite{escalante2022modeling,
