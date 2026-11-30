@@ -82,7 +82,10 @@ from one source video are assigned to a single partition.
 
 On the official split, CatBoost reaches a macro CCC of 0.448.
 Under the video-disjoint evaluation, the macro CCC decreases to
-0.366. This reduction is consistent with the official clip-level
+0.366. To compare with prior work on the same test clips, the official
+test set is also kept unchanged while every training and validation clip
+from an official test video is removed; this purged model reaches 0.372.
+These results are consistent with the official clip-level
 split providing an optimistic performance estimate, while the
 remaining signal shows that speech alone still contains meaningful
 but partial information about apparent-personality impressions.
@@ -179,7 +182,9 @@ interpretable eGeMAPSv02 acoustic features and CatBoost regressors. Second, it
 shows that the official clip-level First Impressions V2 split produces more
 optimistic performance estimates than a leakage-controlled video-disjoint
 split. The macro CCC decreases from 0.448 under the official split to 0.366
-when clips from the same source video are kept in one partition. Third, it
+when clips from the same source video are kept in one partition, and to 0.372
+on the unchanged official test set once its source videos are removed from
+training and validation. Third, it
 studies uncertainty using a dedicated video-disjoint conformal-calibration
 partition and shows that marginal coverage remains close to the intended 90\%
 level, although adaptive virtual-ensemble intervals become substantially wider.
@@ -703,7 +708,7 @@ nationalities, and ethnicities, which gives some natural variation in vocal
 characteristics across the
 corpus~\cite{escalante2016chalearn,jacquesjunior2021person}.
 
-To evaluate performance, this thesis uses two partitioning protocols. The
+To evaluate performance, this thesis uses three partitioning protocols. The
 official First Impressions V2 split is retained as a benchmark-context
 evaluation because it is used by prior work. It divides clips into 6\,000
 training, 2\,000 validation, and 2\,000 test examples. However, this split is
@@ -725,6 +730,19 @@ is not a fully speaker-disjoint evaluation. A speaker may still appear in two
 different YouTube videos with different video IDs. The split therefore controls
 the dominant same-video leakage mechanism and gives a stronger estimate of
 generalisation to unseen source videos and recording contexts.
+
+Because the video-disjoint test set differs from the official one, its scores
+cannot be compared directly with prior work that reports on the official test
+set. The video-disjoint training partition also cannot be combined with the
+official test set, because it contains 1\,218 official test clips. A third
+protocol, the purged official split, therefore keeps the official 2\,000 test
+clips unchanged and removes from the official training and validation
+partitions every clip whose source video appears in the official test set.
+The 2\,000 test clips come from 1\,455 of the 3\,060 source videos, so the purged
+split contains 3\,114 training clips, 1\,052 validation clips, and the original
+2\,000 test clips. It discards 3\,834 clips but still uses all 3\,060 source
+videos, each in a single role. Its test set is identical to that of prior work,
+while no test video is seen during training or early stopping.
 
 \section{Annotation Protocol}
 
@@ -1006,7 +1024,10 @@ needed to reproduce the reported results.
 \midrule
 Dataset split & Video-disjoint split (primary): 6\,002 training /
 1\,000 validation / 998 conformal-calibration / 2\,000 test clips;
-official clip-level split retained as secondary benchmark context \\
+official clip-level split retained as secondary benchmark context;
+purged official split (official test set, test videos removed from training
+and validation: 3\,114 / 1\,052 / 2\,000 clips) for leakage-free comparison
+with prior work \\
 Input representation & 88 utterance-level eGeMAPSv02 acoustic functionals from openSMILE \\
 Prediction task & Five independent regression problems: Openness, Conscientiousness, Extraversion, Agreeableness, Neuroticism \\
 Base model & \texttt{CatBoostRegressor} with one model per trait \\
@@ -1190,7 +1211,7 @@ size-stratified coverage (SSC), which checks whether the marginal coverage
 holds inside groups of examples that receive different interval widths.  SSC
 diagnoses adaptivity; it does not replace the marginal guarantee.
 
-The thesis evaluates conformal prediction under two partitioning protocols.
+The thesis evaluates conformal prediction under three partitioning protocols.
 For the official-split comparison, the official 2\,000-clip validation
 partition was randomly divided, using seed 42, into 1\,000 clips for early
 stopping and 1\,000 separate clips for calibration. These subsets are
@@ -1198,7 +1219,10 @@ disjoint at the clip level, although source-video separation is not guaranteed
 under the official protocol. The main video-disjoint evaluation uses a
 dedicated 1\,000-clip validation partition and a separate 998-clip calibration
 partition. In this evaluation, source video IDs are disjoint across training,
-validation, calibration, and testing.
+validation, calibration, and testing. The purged official split follows the
+official procedure: its 1\,052 validation clips are divided with seed 42 into
+526 clips for early stopping and 526 clips for calibration. None of these clips
+comes from an official test video.
 
 
 % ================================================================
@@ -1297,37 +1321,96 @@ generalisation to unseen source videos and recording contexts.
 
 Table~\ref{tab:split_comparison} compares the official clip-level
 and leakage-controlled evaluations directly. The macro CCC falls from
-0.448 to 0.366, a difference of 0.082. This decrease is consistent with
-the official split producing an optimistic estimate when clips from the
-same source video occur across partitions. Differences in split
-composition may also contribute to the change. Nevertheless, the
-remaining performance indicates that the audio signal retains meaningful,
-though partial, predictive information about apparent-personality
-impressions.
+0.448 to 0.366, a difference of 0.082. However, these two results use
+different training sets and different test sets, so the whole difference
+cannot be attributed to leakage. The purged official split separates these
+effects by keeping the official test set fixed
+(Table~\ref{tab:purged_results}). Removing every training and validation
+clip from an official test video lowers macro CCC on the same 2\,000 test
+clips from 0.448 to 0.372 (95\% cluster CI $[0.344, 0.400]$; paired
+difference $[0.064, 0.089]$, 5\,000 video-level resamples). Five CatBoost
+seeds give 0.372--0.377 (mean 0.374, SD 0.002).
+
+Part of this decrease comes from the smaller training set rather than from
+leakage. Models trained on random subsets of the official partitions with
+the same sizes (3\,114 training and 1\,052 validation clips, which still
+contain test-video clips) reach 0.393--0.405 over three seeds. At matched
+training size, removing same-video leakage therefore costs about 0.025 macro
+CCC, and the halved training set accounts for most of the remaining
+decrease. This estimate is approximate, because random subsets keep more
+distinct source videos than the purged split does. Training on all 4\,166
+official training and validation clips that do not come from a test video,
+with early stopping on a 15\% video-level hold-out, gives 0.366, so adding
+the remaining leak-free clips does not raise the score.
+
+The purged official result (0.372) is close to the video-disjoint result
+(0.366), although the two use different test sets. This agreement supports
+the video-disjoint estimate as representative of performance on unseen source
+videos. The purged result is the appropriate reference for comparison with
+work that reports on the official First Impressions V2 test set. The remaining
+performance indicates that the audio signal retains meaningful, though partial,
+predictive information about apparent-personality impressions.
 
 \begin{table}[H]
 \centering
-\caption{Comparison between the official clip-level split and the
-leakage-controlled video-disjoint split. Negative values indicate
-lower CCC under the video-disjoint evaluation.}
+\caption{Comparison between the official clip-level split, the purged
+official split (same test set, test videos removed from training and
+validation), and the leakage-controlled video-disjoint split. The difference
+column is video-disjoint minus official; negative values indicate lower CCC
+under the video-disjoint evaluation.}
 \label{tab:split_comparison}
 \renewcommand{\arraystretch}{1.15}
-\begin{tabular}{lrrr}
+\begin{tabular}{lrrrr}
 \toprule
-\textbf{Trait} & \textbf{Official}
+\textbf{Trait} & \textbf{Official} & \textbf{Purged official}
 & \textbf{Video-disjoint} & \textbf{Difference} \\
 \midrule
-Openness          & 0.482 & 0.417 & -0.065 \\
-Conscientiousness & 0.463 & 0.319 & -0.144 \\
-Extraversion      & 0.466 & 0.394 & -0.072 \\
-Agreeableness     & 0.328 & 0.267 & -0.061 \\
-Neuroticism       & 0.501 & 0.433 & -0.068 \\
+Openness          & 0.482 & 0.432 & 0.417 & -0.065 \\
+Conscientiousness & 0.463 & 0.354 & 0.319 & -0.144 \\
+Extraversion      & 0.466 & 0.404 & 0.394 & -0.072 \\
+Agreeableness     & 0.328 & 0.248 & 0.267 & -0.061 \\
+Neuroticism       & 0.501 & 0.423 & 0.433 & -0.068 \\
 \midrule
 \textbf{Macro average}
-& \textbf{0.448} & \textbf{0.366} & \textbf{-0.082} \\
+& \textbf{0.448} & \textbf{0.372} & \textbf{0.366} & \textbf{-0.082} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{table}[H]
+\centering
+\caption{CatBoost regression results on the official 2\,000-clip test set
+under the purged official split (seed 42). CCC intervals are percentile
+95\% confidence intervals from 5\,000 bootstrap resamples clustered by
+source video ID. $1-\mathrm{MAE}$ is the mean-accuracy metric of the
+ChaLearn First Impressions challenge.}
+\label{tab:purged_results}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabular}{lccrrrr}
+\toprule
+\textbf{Trait} & \textbf{CCC} & \textbf{95\% cluster CI}
+& \textbf{RMSE} & \textbf{MAE} & \textbf{$R^2$} & \textbf{$1-\mathrm{MAE}$} \\
+\midrule
+Openness          & 0.432 & [0.398, 0.464] & 0.126 & 0.101 & 0.237 & 0.899 \\
+Conscientiousness & 0.354 & [0.319, 0.389] & 0.139 & 0.111 & 0.169 & 0.889 \\
+Extraversion      & 0.404 & [0.368, 0.438] & 0.133 & 0.107 & 0.214 & 0.893 \\
+Agreeableness     & 0.248 & [0.215, 0.281] & 0.126 & 0.100 & 0.112 & 0.900 \\
+Neuroticism       & 0.423 & [0.388, 0.456] & 0.133 & 0.105 & 0.251 & 0.895 \\
+\midrule
+\textbf{Macro average}
+& \textbf{0.372} & \textbf{[0.344, 0.400]}
+& \textbf{0.131} & \textbf{0.105} & \textbf{0.197} & \textbf{0.895} \\
+\bottomrule
+\end{tabular}
+\normalsize
+\end{table}
+
+The $1-\mathrm{MAE}$ column allows comparison with challenge-style results.
+On the same test set, the leaky official-split model reaches 0.901 and the
+purged model 0.895, while a constant predictor equal to the training mean
+already reaches 0.881. This compressed range is why CCC is used as the primary
+metric in this thesis.
 
 These numbers should be read against how hard the task is.  We use speech
 alone, no text and no video, and the targets are reconstructed from pairwise
@@ -1394,8 +1477,9 @@ feature identifiers are shown in the figure.
 \section{Uncertainty and Conformal Interval Analysis}
 \label{sec:conformal_results}
 
-This section compares conformal prediction under the official clip-level split
-and the leakage-controlled video-disjoint split. The comparison matters because
+This section compares conformal prediction under the official clip-level split,
+the purged official split, and the leakage-controlled video-disjoint split. The
+comparison matters because
 the official split can place clips from the same source YouTube video in
 different partitions. In contrast, the video-disjoint split ensures that each
 source video ID belongs to only one of the training, early-stopping,
@@ -1418,9 +1502,11 @@ recording contexts.
 
 \begin{table}[H]
 \centering
-\caption{Average conformal performance under the official clip-level and
-leakage-controlled video-disjoint evaluations. Coverage is evaluated on the
-respective 2\,000-clip test partition.}
+\caption{Average conformal performance under the official clip-level, purged
+official, and leakage-controlled video-disjoint evaluations. Coverage is
+evaluated on the respective 2\,000-clip test partition; the official and purged
+official splits share the same test set. Differences are relative to the
+official clip-level split.}
 \label{tab:conformal_split_comparison}
 \renewcommand{\arraystretch}{1.15}
 \small
@@ -1432,11 +1518,15 @@ respective 2\,000-clip test partition.}
 \midrule
 Official clip-level
   & Constant & 0.889 & 0.398 & -- & -- \\
+Purged official
+  & Constant & 0.889 & 0.417 & 0.000 & +0.019 \\
 Video-disjoint
   & Constant & 0.901 & 0.422 & +0.012 & +0.024 \\
 \midrule
 Official clip-level
   & Adaptive & 0.905 & 0.547 & -- & -- \\
+Purged official
+  & Adaptive & 0.900 & 0.569 & -0.005 & +0.022 \\
 Video-disjoint
   & Adaptive & 0.895 & 0.571 & -0.010 & +0.024 \\
 \bottomrule
@@ -1456,6 +1546,14 @@ settings. Its mean width rises from 0.547 under the official split to 0.571
 under the video-disjoint split. However, the adaptive method remains less
 efficient than the constant-width method because it produces substantially
 wider intervals without a clear improvement in average coverage.
+
+The purged official split gives the same picture on the official test set.
+Constant-width intervals reach 0.889 coverage with mean width 0.417, and
+adaptive intervals reach 0.900 with mean width 0.569. Both widths are close to
+the video-disjoint values. One exception is Agreeableness, whose constant-width
+coverage is 0.865, below the 90\% target; with only 526 calibration clips, this
+may reflect sampling variation or a small shift between the purged validation
+and test sets.
 
 The small coverage differences between the two splits should not be
 overinterpreted. They are measured on finite test samples and do not show that
@@ -1786,7 +1884,7 @@ recording conditions~\cite{escalante2022modeling,barchi2023apparent,lukac2024spe
 \caption{Cross-study context for the thesis results. The studies differ in
 dataset, task formulation, and evaluation metric. Mohammadi and Vinciarelli
 report binary-classification accuracy, Schuller et al.\ provide a qualitative
-multi-corpus synthesis, Barchi et al.\ evaluate deep embeddings on speaker-disjoint FIv2 with $R^2$, and this thesis reports CCC and $R^2$ for continuous regression.
+multi-corpus synthesis, Barchi et al.\ evaluate deep embeddings on speaker-disjoint FIv2 with $R^2$, and this thesis reports CCC, $R^2$, and $1-$MAE for continuous regression.
 The numerical values provide broad context rather than a direct performance ranking.}
 \label{tab:prior_work_context}
 \renewcommand{\arraystretch}{1.2}
@@ -1819,15 +1917,22 @@ Barchi et al.~\cite{barchi2023apparent}
 \textbf{This thesis, official split}
   & Audio-only
   & \textbf{FIv2 (official split)}
-  & \textbf{CCC / $R^2$}
-  & \textbf{CCC: O=0.482, C=0.463, E=0.466, A=0.328, N=0.501 (macro=0.448); avg $R^2=0.283$}
-  & eGeMAPS + CatBoost; benchmark context \\[4pt]
+  & \textbf{CCC / $R^2$ / $1-$MAE}
+  & \textbf{CCC: O=0.482, C=0.463, E=0.466, A=0.328, N=0.501 (macro=0.448); avg $R^2=0.283$; $1-$MAE$=0.901$}
+  & eGeMAPS + CatBoost; benchmark context (same-video leakage) \\[4pt]
+
+\textbf{This thesis, purged official split}
+  & Audio-only
+  & \textbf{FIv2 (purged official split)}
+  & \textbf{CCC / $R^2$ / $1-$MAE}
+  & \textbf{CCC: O=0.432, C=0.354, E=0.404, A=0.248, N=0.423 (macro=0.372); avg $R^2=0.197$; $1-$MAE$=0.895$}
+  & Leakage-free result on the official test set; reference for official-split comparisons \\[4pt]
 
 \textbf{This thesis, video-disjoint split}
   & Audio-only
   & \textbf{FIv2 (video-disjoint split)}
-  & \textbf{CCC / $R^2$}
-  & \textbf{CCC: O=0.417, C=0.319, E=0.394, A=0.267, N=0.433 (macro=0.366); avg $R^2=0.229$}
+  & \textbf{CCC / $R^2$ / $1-$MAE}
+  & \textbf{CCC: O=0.417, C=0.319, E=0.394, A=0.267, N=0.433 (macro=0.366); avg $R^2=0.229$; $1-$MAE$=0.898$}
   & Main leakage-controlled generalisation result \\
 
 \bottomrule
@@ -1849,12 +1954,17 @@ shows that an interpretable, lightweight tabular approach reproduces the general
 predictability ceiling of deep foundation models on this benchmark without requiring
 heavy representation learning.
 
-The internal comparison between our two FIv2 partitioning protocols in Table~\ref{tab:prior_work_context}
+The internal comparison between our three FIv2 partitioning protocols in Table~\ref{tab:prior_work_context}
 further highlights the impact of data leakage: macro CCC drops from 0.448 under the official
-clip-level split to 0.366 under the video-disjoint split. The video-disjoint result is
-treated as our primary estimate of generalisation to unseen source videos, while the
-official-split result is retained only for comparison with work that follows the original
-FIv2 protocol. Neither result is presented as state of the art.
+clip-level split to 0.366 under the video-disjoint split, and to 0.372 on the unchanged
+official test set once its source videos are removed from training and validation. At matched
+training size, leakage accounts for about 0.025 of this decrease
+(see Table~\ref{tab:purged_results} and the accompanying text).
+The video-disjoint result is treated as our primary estimate of generalisation to unseen
+source videos. For comparison with work that follows the original FIv2 protocol, the purged
+official result is the leakage-free reference, while the leaky official-split result shows
+how much optimism same-video leakage can add. None of these results is presented as state of
+the art.
 
 \section{Loudness Normalisation Sensitivity Analysis}
 \label{sec:loudness_normalisation}
@@ -2082,7 +2192,7 @@ high scores.
 
 Compact acoustic features hold up surprisingly well.  With only 88
 utterance-level eGeMAPS functionals, the CatBoost models reach CCC values
-in the 0.267--0.433 range on our leakage-controlled video-disjoint split (and 0.328--0.501 on the official split), comparable to prior work that used larger
+in the 0.267--0.433 range on our leakage-controlled video-disjoint split, 0.248--0.432 on the official test set with its source videos removed from training, and 0.328--0.501 on the leaky official split, comparable to prior work that used larger
 feature sets or stronger speech representations on related corpora.  The
 result is speech-only evidence: multimodal First Impressions systems use
 extra visual and sometimes lexical
@@ -2176,7 +2286,7 @@ make the system suitable for operational or high-stakes
 decision-making~\cite{angelopoulos2021gentle}.  Finally, the pipeline is
 deliberately reproducible: a standardised feature set (eGeMAPSv02), a
 documented model (CatBoost with fixed hyperparameters and seed), and both the
-official and leakage-controlled split definitions, so future work can compare against the same
+official, purged official, and video-disjoint split definitions, so future work can compare against the same
 artifacts~\cite{eyben2016gemaps,prokhorenkova2018catboost,escalante2016chalearn}.
 
 \section{Limitations}

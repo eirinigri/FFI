@@ -17,9 +17,10 @@ uncertainty, and failure modes from short speech clips.
 
 ## Main findings
 
-This repository implements two explicit result tracks to identify and control for same-video data leakage:
+This repository implements three result tracks to identify and control for same-video data leakage:
 1. **Official Split (clip-level):** Audio-only CatBoost reaches trait-wise test CCC values of `0.328-0.501`, with a macro CCC of `0.448`.
 2. **Video-Disjoint Split (leakage-controlled):** Re-partitioning the dataset to prevent clips from the same YouTube video from crossing splits lowers performance to a macro validation CCC of `0.360` (test CCC `0.366`). This drop confirms official-split optimism due to same-video context leakage, while demonstrating that a meaningful speech-only signal survives.
+3. **Purged Official Split (leakage-free, comparable to prior work):** The official 2,000-clip test set is kept unchanged and every training/validation clip from a test video is removed (3,114 / 1,052 / 2,000 clips; all 3,060 videos still used). Macro CCC is `0.372` (95% video-cluster CI `[0.344, 0.400]`; 5 seeds `0.374 ± 0.002`), 1-MAE `0.895`. Same-size random subsets that keep the leak reach `0.393-0.405`, so leakage itself costs about `0.025` macro CCC. Outputs: `results/purged_official_split/`; split: `data/manifests/purged_official_manifest.csv`.
 
 Other key findings under the video-disjoint split:
 - **Uncertainty Quantification:** Constant-width split conformal prediction achieves an average coverage of `0.901` at a mean width of `0.422` on the dedicated `cp-calibration` split, while the adaptive virtual-ensemble variant achieves `0.895` coverage but pays a large width penalty (`0.571` average width).
@@ -40,6 +41,7 @@ FFI/
   data/
     processed/          Feature tables used by the experiments
     splits/             training / validation / testing dataset folders
+    manifests/          Clip-to-split assignments (video-disjoint, purged official)
   figures/
     conceptual/         External conceptual figures used in the thesis
     dataset_challenges/ Dataset-level diagnostics
@@ -49,6 +51,7 @@ FFI/
     tabular_baselines/  CatBoost vs XGBoost comparison outputs
     multitask/          Multitask baseline outputs
     robustness/         Bootstrap and disjoint-conformal checks
+    purged_official_split/  Leakage-free results on the official test set
   models/
     final_catboost/     Final CatBoost models and conformal configs
     residual_models/    Residual uncertainty models
@@ -112,6 +115,12 @@ python scripts/robustness_checks.py \
   --features data/processed/features.csv \
   --model_dir models/final_catboost \
   --output_dir results/robustness
+```
+
+Run the purged official split evaluation (writes `data/manifests/purged_official_manifest.csv` and `results/purged_official_split/`):
+
+```bash
+python scripts/purged_official_split.py
 ```
 
 Predict on one clip:

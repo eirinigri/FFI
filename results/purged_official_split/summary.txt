@@ -1,0 +1,27 @@
+purged split: train 3114 / val 1052 / test 2000 clips; dropped 3834; videos kept 3060/3060
+
+1) macro CCC by CatBoost seed {42: np.float64(0.3721), 0: np.float64(0.3762), 1: np.float64(0.3767), 2: np.float64(0.3729), 3: np.float64(0.3725)} mean 0.3741 sd 0.0022
+
+2) seed 42 on the official test set
+  trait                 CCC     R2   RMSE    MAE  1-MAE   leaky official CCC
+  openness            0.432  0.237  0.126  0.101  0.899   0.482
+  conscientiousness   0.354  0.169  0.139  0.111  0.889   0.463
+  extraversion        0.404  0.214  0.133  0.107  0.893   0.466
+  agreeableness       0.248  0.112  0.126  0.100  0.900   0.328
+  neuroticism         0.423  0.251  0.133  0.105  0.895   0.501
+  macro               0.372  0.197  0.131  0.105  0.895   0.448
+  1-MAE: leaky official 0.901; constant = purged-train mean 0.881; constant = official-train mean 0.881
+
+3) video bootstrap B=5000 over 1455 test videos: purged macro [0.344, 0.400]; leaky - purged [0.064, 0.089]
+   per trait: openness [0.398, 0.464], conscientiousness [0.319, 0.389], extraversion [0.368, 0.438], agreeableness [0.215, 0.281], neuroticism [0.388, 0.456]
+
+4) conformal alpha=0.1, early stopping n=526, calibration n=526 (no test videos)
+  constant          coverage per trait [0.896 0.902 0.888 0.865 0.892] avg 0.889  width avg 0.417
+  virtual ensemble  coverage per trait [0.91  0.888 0.896 0.907 0.897] avg 0.900  width avg 0.569
+
+5) same-size random subsets of the official split (3114 train / 1052 val)
+  subset seed 0: official test macro CCC 0.4051
+  subset seed 1: official test macro CCC 0.3925
+  subset seed 2: official test macro CCC 0.3930
+
+6) max-data: 4166 clips (1605 videos), trees [267, 271, 168, 300, 306], official test macro CCC 0.3662
