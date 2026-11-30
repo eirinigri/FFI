@@ -8,12 +8,12 @@ uncertainty, and failure modes from short speech clips.
 
 ## Thesis at a glance
 
-- Thesis PDF: [thesis.pdf](/Users/pswmi64/Desktop/kaf10/FFI/thesis.pdf)
-- Thesis source: [thesis.tex](/Users/pswmi64/Desktop/kaf10/FFI/thesis.tex)
-- Main figures: [figures/](/Users/pswmi64/Desktop/kaf10/FFI/figures)
-- Main results tables: [results/main_models/](/Users/pswmi64/Desktop/kaf10/FFI/results/main_models)
-- Robustness checks: [results/robustness/](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness)
-- Trained models: [models/final_catboost/](/Users/pswmi64/Desktop/kaf10/FFI/models/final_catboost)
+- Thesis PDF: [thesis.pdf](thesis.pdf)
+- Thesis source: [thesis.tex](thesis.tex)
+- Main figures: [figures/](figures)
+- Main results tables: [results/main_models/](results/main_models)
+- Robustness checks: [results/robustness/](results/robustness)
+- Trained models: [models/final_catboost/](models/final_catboost)
 
 ## Main findings
 
@@ -56,20 +56,20 @@ FFI/
     final_catboost/     Final CatBoost models and conformal configs
     residual_models/    Residual uncertainty models
     archived_runs/      Non-reviewer-facing training dumps / old run artifacts
-  docs/                 Repo guide, notes, overview slides
+  docs/                 Repo guide, notes, overview slides (old thesis drafts in docs/archive/)
 ```
 
 ## What to look at first
 
-1. [thesis.pdf](/Users/pswmi64/Desktop/kaf10/FFI/thesis.pdf)
-2. [results/main_models/training_results.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/main_models/training_results.csv)
-3. [results/robustness/model_ci_summary.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness/model_ci_summary.csv)
-4. [results/robustness/error_by_label_band.csv](/Users/pswmi64/Desktop/kaf10/FFI/results/robustness/error_by_label_band.csv)
-5. [figures/model_results/](/Users/pswmi64/Desktop/kaf10/FFI/figures/model_results)
+1. [thesis.pdf](thesis.pdf)
+2. [results/main_models/training_results.csv](results/main_models/training_results.csv)
+3. [results/robustness/model_ci_summary.csv](results/robustness/model_ci_summary.csv)
+4. [results/robustness/error_by_label_band.csv](results/robustness/error_by_label_band.csv)
+5. [figures/model_results/](figures/model_results)
 
 For a compact orientation to the layout:
-- [docs/repo_guide.md](/Users/pswmi64/Desktop/kaf10/FFI/docs/repo_guide.md)
-- [docs/experiment_index.md](/Users/pswmi64/Desktop/kaf10/FFI/docs/experiment_index.md)
+- [docs/repo_guide.md](docs/repo_guide.md)
+- [docs/experiment_index.md](docs/experiment_index.md)
 
 ## Reproduce the main pipeline
 
@@ -142,5 +142,5 @@ python scripts/predict.py \
 - `models/archived_runs/` contains old run-specific artifacts that are not
   needed to understand the thesis claims.
 - The official `training`, `validation`, and `testing` media folders are kept
-  under [data/splits/](/Users/pswmi64/Desktop/kaf10/FFI/data/splits) because
+  under [data/splits/](data/splits) because
   feature extraction depends on them.
