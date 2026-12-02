@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from catboost import CatBoostRegressor
+from sklearn.metrics import r2_score
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -507,8 +508,16 @@ def plot_disjoint_adaptive_interval_widths(
     return plot_adaptive_interval_widths(widths_by_trait, output_dir)
 
 
-def plot_conformal_artifacts(features_path, model_dir, output_dir):
-    """Regenerate conformal plots used in the thesis from saved models/config."""
+def plot_conformal_artifacts(features_path, model_dir, output_dir, disjoint_csv=None):
+    """Regenerate conformal plots used in the thesis from saved models/config.
+
+    With disjoint_csv (the robustness disjoint_conformal_evaluation.csv behind the
+    conformal table), intervals use its q_hat values and virtual-ensemble widths,
+    so the examples match the reported coverage and width.
+    """
+    disjoint = None
+    if disjoint_csv is not None and Path(disjoint_csv).exists():
+        disjoint = pd.read_csv(disjoint_csv).set_index(["method", "trait"])["q_hat"]
     has_new_splits = 'train' in pd.read_csv(features_path, nrows=5)['split'].values
     cal_split_name = 'cp-calibration' if has_new_splits else 'validation'
     test_split_name = 'test' if has_new_splits else 'testing'
@@ -523,17 +532,22 @@ def plot_conformal_artifacts(features_path, model_dir, output_dir):
     created = []
     adaptive_widths = {}
     for trait in TRAITS:
-        q_const = constant_config["traits"][trait]["q_hat"]
-        lower_c, upper_c = predict_constant_interval(y_pred_test[trait], q_const)
-
-        residual_path = REPO_ROOT / "models" / "residual_models" / f"residual_{trait}.cbm"
-        if residual_path.exists():
-            residual_model = CatBoostRegressor()
-            residual_model.load_model(str(residual_path))
-            uncertainty = np.maximum(residual_model.predict(X_test), 1e-6)
-        else:
+        if disjoint is not None:
+            q_const = float(disjoint[("constant_disjoint", trait)])
+            q_adapt = float(disjoint[("adaptive_disjoint", trait)])
             uncertainty = get_catboost_virtual_uncertainty(models[trait], X_test)
-        q_adapt = adaptive_config["traits"][trait]["q_hat"]
+        else:
+            q_const = constant_config["traits"][trait]["q_hat"]
+            # models/residual_models is shared by every run, so it may belong to another split
+            residual_path = REPO_ROOT / "models" / "residual_models" / f"residual_{trait}.cbm"
+            if residual_path.exists():
+                residual_model = CatBoostRegressor()
+                residual_model.load_model(str(residual_path))
+                uncertainty = np.maximum(residual_model.predict(X_test), 1e-6)
+            else:
+                uncertainty = get_catboost_virtual_uncertainty(models[trait], X_test)
+            q_adapt = adaptive_config["traits"][trait]["q_hat"]
+        lower_c, upper_c = predict_constant_interval(y_pred_test[trait], q_const)
         lower_a, upper_a = predict_adaptive_interval(y_pred_test[trait], q_adapt, uncertainty)
         adaptive_widths[trait] = upper_a - lower_a
 
@@ -763,7 +777,15 @@ def main():
             print(path)
         return
 
-    training_df = pd.read_csv(os.path.join(args.results_dir, "training_results.csv"))
+    # Per-trait difficulty is reported on the test set (training_results.csv holds validation scores).
+    y_true_test, y_pred_test = load_test_predictions(args.features, args.model_dir)
+    training_df = pd.DataFrame(
+        {
+            "trait": TRAITS,
+            "ccc": [concordance_correlation_coefficient(y_true_test[t], y_pred_test[t]) for t in TRAITS],
+            "r2": [r2_score(y_true_test[t], y_pred_test[t]) for t in TRAITS],
+        }
+    )
     comparison_df = pd.read_csv(os.path.join(args.results_dir, "model_comparison.csv"))
     baseline_csv = os.path.join(args.results_dir, "baseline_results.csv")
     if os.path.exists(baseline_csv):
@@ -779,8 +801,9 @@ def main():
         plot_conformal_summary(conformal_df, output_dir),
         plot_feature_importance_heatmap(args.features, args.model_dir, output_dir),
     ]
-    created.extend(plot_conformal_artifacts(args.features, args.model_dir, output_dir))
     results_parent = Path(args.results_dir).parent
+    disjoint_path = results_parent / "robustness" / "disjoint_conformal_evaluation.csv"
+    created.extend(plot_conformal_artifacts(args.features, args.model_dir, output_dir, disjoint_path))
     tabular_csv = results_parent / "tabular_baselines" / "tabular_model_comparison.csv"
     if tabular_csv.exists():
         created.extend(plot_tabular_baselines(tabular_csv, output_dir))
@@ -789,7 +812,6 @@ def main():
     multitask_csv = results_parent / "multitask" / "multitask_model_comparison.csv"
     if multitask_csv.exists():
         created.append(plot_multitask_comparison(multitask_csv, output_dir))
-    disjoint_path = results_parent / "robustness" / "disjoint_conformal_evaluation.csv"
     if disjoint_path.exists():
         created.append(plot_disjoint_conformal_summary(pd.read_csv(disjoint_path), output_dir))
         created.append(
@@ -797,6 +819,11 @@ def main():
                 args.features, args.model_dir, disjoint_path, output_dir
             )
         )
+
+    # Fig. 5.4(a): official-split conformal summary, kept in figures/model_results
+    official_csv = REPO_ROOT / "results" / "official_split" / "robustness" / "disjoint_conformal_evaluation.csv"
+    if official_csv.exists():
+        created.append(plot_disjoint_conformal_summary(pd.read_csv(official_csv), REPO_ROOT / "figures" / "model_results"))
 
     print("Created plots:")
     for path in created:
