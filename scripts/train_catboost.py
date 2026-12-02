@@ -159,7 +159,7 @@ def plot_trait_distributions(df, traits, output_dir):
     data = [df[f'target_{t}'].values for t in traits]
     labels = [t.capitalize() for t in traits]
     
-    bp = plt.boxplot(data, labels=labels, patch_artist=True)
+    bp = plt.boxplot(data, tick_labels=labels, patch_artist=True)
     
     colors = ['#ff9999', '#66b3ff', '#99ff99', '#ffcc99', '#ff99cc']
     for patch, color in zip(bp['boxes'], colors):
